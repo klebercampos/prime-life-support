@@ -1,0 +1,272 @@
+/* Prime Life Science Support — base styles */
+
+.form-input {
+  display: block;
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.375rem;
+  background: #fff;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.925rem;
+  color: #0f172a;
+}
+
+.form-input:focus {
+  outline: 2px solid #0ea5e9;
+  outline-offset: 1px;
+  border-color: #0ea5e9;
+}
+
+.status-pill {
+  display: inline-block;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #0f172a;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.25rem 0.7rem;
+}
+
+.lang-btn.is-active {
+  background-color: #0f172a;
+  border-color: #0f172a;
+  color: #fff;
+}
+
+.lang-btn.is-active span {
+  color: #fff;
+}
+
+/* RMA REV-01 document */
+.rma-doc {
+  background: #fff;
+  border: 1px solid #94a3b8;
+  color: #0f172a;
+  font-size: 12.5px;
+  line-height: 1.35;
+  padding: 1.25rem;
+}
+
+.rma-doc__header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 2px solid #0f172a;
+  padding-bottom: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.rma-doc__brand h1 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.rma-doc__website {
+  margin: 0.15rem 0;
+  color: #334155;
+}
+
+.rma-doc__title {
+  margin: 0.35rem 0 0;
+  font-size: 1rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rma-doc__rev {
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.rma-doc__contacts {
+  text-align: right;
+  font-size: 0.85rem;
+}
+
+.rma-doc__contacts p {
+  margin: 0.15rem 0;
+}
+
+.rma-doc__steps {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  padding: 0.55rem 0.7rem;
+  margin: 0 0 0.85rem;
+}
+
+.rma-doc__block {
+  border: 1px solid #94a3b8;
+  margin-bottom: 0.75rem;
+  padding: 0.65rem;
+}
+
+.rma-doc__block h2 {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 0 0 0.55rem;
+  color: #334155;
+}
+
+.rma-doc__grid {
+  display: grid;
+  gap: 0.55rem 0.75rem;
+}
+
+.rma-doc__grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.rma-doc__grid--5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.rma-doc__label {
+  display: block;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+
+.rma-doc__value {
+  display: block;
+  min-height: 1.25rem;
+  border-bottom: 1px solid #cbd5e1;
+  padding: 0.15rem 0;
+  font-weight: 600;
+}
+
+.rma-doc__value--wrap {
+  white-space: pre-wrap;
+  font-weight: 500;
+}
+
+.rma-span-2 {
+  grid-column: span 2;
+}
+
+.rma-span-3 {
+  grid-column: span 3;
+}
+
+.rma-doc__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.rma-doc__table th,
+.rma-doc__table td {
+  border: 1px solid #94a3b8;
+  padding: 0.4rem 0.35rem;
+  vertical-align: top;
+  text-align: left;
+}
+
+.rma-doc__table th {
+  background: #f1f5f9;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.rma-doc__reasons {
+  margin: 0;
+  padding-left: 1.15rem;
+  columns: 2;
+  gap: 1.5rem;
+}
+
+.rma-doc__reasons li {
+  margin: 0.2rem 0;
+  break-inside: avoid;
+}
+
+.rma-doc__reasons li.is-selected {
+  font-weight: 700;
+}
+
+.rma-doc__selected {
+  color: #0369a1;
+  font-size: 0.75rem;
+  margin-left: 0.35rem;
+}
+
+.rma-doc__ship {
+  border: 2px solid #0f172a;
+  padding: 0.75rem;
+  margin-bottom: 0.75rem;
+  background: #f8fafc;
+}
+
+.rma-doc__ship h2 {
+  margin: 0 0 0.4rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.rma-doc__ship p {
+  margin: 0.25rem 0;
+}
+
+.rma-doc__protocol {
+  margin-top: 0.5rem !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (max-width: 900px) {
+  .rma-doc__grid--5,
+  .rma-doc__grid--3 {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .rma-span-2,
+  .rma-span-3 {
+    grid-column: span 2;
+  }
+
+  .rma-doc__reasons {
+    columns: 1;
+  }
+
+  .rma-doc__contacts {
+    text-align: left;
+  }
+}
+
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #fff !important;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .rma-doc {
+    border: none;
+    padding: 0;
+  }
+
+  .rma-doc__block,
+  .rma-doc__ship,
+  .rma-doc__table th,
+  .rma-doc__table td {
+    break-inside: avoid;
+  }
+}

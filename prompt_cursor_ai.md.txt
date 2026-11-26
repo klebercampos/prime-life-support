@@ -1,0 +1,36 @@
+Você é um desenvolvedor PHP Sênior e Especialista em Arquitetura Web.
+Seu objetivo é criar um sistema completo de Suporte ao Cliente, Gestão de Tickets e Emissão de RMA (Return Merchandise Authorization) para a empresa Prime Life Science Corp.
+
+Siga rigorosamente as especificações abaixo:
+
+### 1. TECNOLOGIAS E ESTRUTURA
+- Backend: PHP 8.x moderno com PDO (MySQL) e suporte a Orientação a Objetos.
+- Banco de Dados: MySQL (gere o arquivo `schema.sql` com tabelas para clientes, produtos, tickets, anexos e rma_records).
+- Frontend: HTML5, Bootstrap 5 / Tailwind CSS, JavaScript Vanilla com seletor de idioma (pt-BR / en-US).
+- Arquitetura: MVC Simplificado (Controllers, Models, Views).
+
+### 2. REQUISITOS DE FUNCIONALIDADE
+1. Formulário do Cliente & Produto:
+   - Dados do Cliente: Nome/Razão Social, N° da Conta, Contato, E-mail, Telefone, Endereço, Cidade, Estado, CEP.
+   - Dados do Produto: Nome do Produto, Marca, Modelo, N° de Série/Lote, Data da Compra, Origem da Compra (Ex: Nikon, Biolab, Nexcope, Prime Life).
+   - Problema: Descrição detalhada do defeito + Upload de Fotos e Documentos anexos.
+   - Geração de Protocolo Único (Ex: PLS-2026-X892).
+   - Envio de e-mail de confirmação simulado/funcional para o cliente.
+
+2. Painel do Atendente (Prime Life Science):
+   - Listagem de chamados com status ('Aberto', 'Em Análise', 'Aguardando Envio (RMA)', 'Concluído').
+   - Filtro de busca por protocolo, cliente ou número de série.
+   - Botão para "Gerar RMA".
+
+3. Módulo de RMA (Conforme modelo oficial REV-01 Prime Life Science):
+   - Ao emitir o RMA, gerar uma visualização/impressão com layout idêntico ao formulário oficial:
+     * Título: Return Merchandise Authorization Form - Prime Life Science Corp.
+     * RMA Number (Ex: 1001), Date Issued, Processed By.
+     * Tabela com Item Number, Description, PO Number, Serial Number, Reason Code (1 a 9) e Ação (Credit/Replace/Repair).
+     * Endereço oficial de envio: 5550 Glades Rd, Boca Raton, FL 33431, Suite 300 | Contato: Décio Júnior (346 6260672).
+
+4. Internacionalização (i18n):
+   - Adicionar seletor de idioma no topo (🇧🇷 PT-BR / 🇺🇸 EN-US).
+   - Atualizar dinamicamente os rótulos de todos os formulários e a impressão do RMA.
+
+Gere a estrutura completa de pastas e arquivos (`database.php`, `schema.sql`, `index.php`, controllers, views e scripts i18n) com código PHP limpo, comentado e pronto para executar num servidor local (XAMPP/WAMP/Docker ou hospedagem cPanel).
