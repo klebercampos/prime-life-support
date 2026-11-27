@@ -17,15 +17,16 @@ if (!empty($rma['brand']) || !empty($rma['model'])) {
 <section class="space-y-4">
     <div class="no-print flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap gap-3">
-            <a href="/?route=admin/ticket&amp;id=<?= (int) $rma['ticket_id'] ?>" class="text-sm text-sky-700 hover:underline" data-i18n="common.back">Voltar</a>
-            <a href="/?route=rma/create&amp;ticket_id=<?= (int) $rma['ticket_id'] ?>" class="text-sm text-sky-700 hover:underline" data-i18n="admin.generate_rma">Gerar RMA</a>
+            <a href="/?route=admin/ticket&amp;id=<?= (int) $rma['ticket_id'] ?>" class="link text-sm" data-i18n="common.back">Voltar</a>
+            <a href="/?route=rma/create&amp;ticket_id=<?= (int) $rma['ticket_id'] ?>" class="link text-sm" data-i18n="admin.generate_rma">Gerar RMA</a>
         </div>
-        <button type="button" onclick="window.print()" class="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800" data-i18n="rma.print">Imprimir / Salvar PDF</button>
+        <button type="button" onclick="window.print()" class="btn btn-primary" data-i18n="rma.print">Imprimir / Salvar PDF</button>
     </div>
 
     <article class="rma-doc" id="rma-document">
         <header class="rma-doc__header">
             <div class="rma-doc__brand">
+                <img src="/assets/img/prime-life-science-logo.png" alt="Prime Life Science Corp." class="rma-doc__logo" width="674" height="261">
                 <h1 data-i18n="brand.name">Prime Life Science Corp.</h1>
                 <p class="rma-doc__website">www.primelifescience.com</p>
                 <p class="rma-doc__title" data-i18n="rma.title">Return Merchandise Authorization</p>

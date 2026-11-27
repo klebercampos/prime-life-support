@@ -33,14 +33,28 @@ switch ($route) {
         $currentPath = 'home';
         require dirname(__DIR__) . '/views/layout/header.php';
         ?>
-        <section class="rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
-            <h1 class="text-2xl font-semibold tracking-tight text-slate-900" data-i18n="brand.name">Prime Life Science Corp.</h1>
-            <p class="mt-2 text-slate-600" data-i18n="brand.support">Suporte &amp; RMA</p>
-            <p class="mt-4 max-w-2xl text-slate-600" data-i18n="home.intro">Portal oficial de suporte ao cliente, acompanhamento de chamados e emissão de RMA.</p>
-            <div class="mt-8 flex flex-wrap gap-3">
-                <a href="/?route=ticket/create" class="rounded bg-slate-900 px-4 py-2 text-sm text-white hover:bg-slate-800" data-i18n="nav.new_ticket">Abrir Chamado</a>
-                <a href="/?route=ticket/track" class="rounded border border-slate-300 px-4 py-2 text-sm text-slate-800 hover:bg-slate-50" data-i18n="nav.track_ticket">Acompanhar Chamado</a>
+        <section class="hero">
+            <p class="kicker" data-i18n="brand.support">Suporte &amp; RMA</p>
+            <h1 data-i18n="brand.name">Prime Life Science Corp.</h1>
+            <p class="hero__lead" data-i18n="home.intro">Portal oficial de suporte ao cliente, acompanhamento de chamados e emissão de RMA.</p>
+            <div class="hero__actions">
+                <a href="/?route=ticket/create" class="btn btn-primary" data-i18n="nav.new_ticket">Abrir Chamado</a>
+                <a href="/?route=ticket/track" class="btn btn-ghost" data-i18n="nav.track_ticket">Acompanhar Chamado</a>
             </div>
+        </section>
+        <section class="feature-grid">
+            <a class="feature-card" href="/?route=ticket/create">
+                <strong data-i18n="nav.new_ticket">Abrir Chamado</strong>
+                <span data-i18n="client.create_subtitle">Preencha seus dados, do equipamento e descreva o problema.</span>
+            </a>
+            <a class="feature-card" href="/?route=ticket/track">
+                <strong data-i18n="nav.track_ticket">Acompanhar Chamado</strong>
+                <span data-i18n="client.track_subtitle">Informe o protocolo e o e-mail para consultar o status.</span>
+            </a>
+            <a class="feature-card" href="/?route=admin">
+                <strong data-i18n="nav.admin">Painel Prime Life</strong>
+                <span data-i18n="admin.dashboard_subtitle">Gestão de tickets e alertas da equipe Prime Life Science.</span>
+            </a>
         </section>
         <?php
         require dirname(__DIR__) . '/views/layout/footer.php';
@@ -121,7 +135,7 @@ switch ($route) {
         $pageTitle = '404 | ' . $config['app']['name'];
         $currentPath = '404';
         require dirname(__DIR__) . '/views/layout/header.php';
-        echo '<section class="rounded-lg border border-slate-200 bg-white p-8 shadow-sm"><h1 class="text-xl font-semibold">404</h1><p class="mt-2 text-slate-600" data-i18n="common.not_found">Página não encontrada.</p></section>';
+        echo '<section class="hero"><p class="kicker">404</p><h1>404</h1><p class="hero__lead" data-i18n="common.not_found">Página não encontrada.</p></section>';
         require dirname(__DIR__) . '/views/layout/footer.php';
         break;
 }

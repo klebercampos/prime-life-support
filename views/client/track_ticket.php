@@ -17,13 +17,14 @@ $protocolValue = e($old['protocol'] ?? ($_GET['protocol'] ?? ''));
 $emailValue = e($old['email'] ?? ($_GET['email'] ?? ''));
 ?>
 <section class="space-y-6">
-    <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-slate-900" data-i18n="client.track_title">Acompanhar Chamado</h1>
-        <p class="mt-1 text-slate-600" data-i18n="client.track_subtitle">Informe o protocolo e o e-mail para consultar o status.</p>
+    <div class="page-head">
+        <p class="kicker" data-i18n="brand.support">Suporte &amp; RMA</p>
+        <h1 data-i18n="client.track_title">Acompanhar Chamado</h1>
+        <p data-i18n="client.track_subtitle">Informe o protocolo e o e-mail para consultar o status.</p>
     </div>
 
     <?php if ($errors !== []): ?>
-        <div class="rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+        <div class="alert alert-error" role="alert">
             <?php foreach (array_keys($errors) as $key): ?>
                 <p data-i18n="<?= e($key) ?>"><?= e($key) ?></p>
             <?php endforeach; ?>
@@ -31,10 +32,10 @@ $emailValue = e($old['email'] ?? ($_GET['email'] ?? ''));
     <?php endif; ?>
 
     <?php if ($flashMessage): ?>
-        <div class="rounded border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" data-i18n="client.message_sent">Mensagem enviada com sucesso.</div>
+        <div class="alert alert-success" data-i18n="client.message_sent">Mensagem enviada com sucesso.</div>
     <?php endif; ?>
 
-    <form method="post" action="/?route=ticket/lookup" class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <form method="post" action="/?route=ticket/lookup" class="card p-6">
         <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
         <div class="grid gap-4 sm:grid-cols-2">
             <label class="block">
@@ -47,12 +48,12 @@ $emailValue = e($old['email'] ?? ($_GET['email'] ?? ''));
             </label>
         </div>
         <div class="mt-4">
-            <button type="submit" class="rounded bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800" data-i18n="common.search">Buscar</button>
+            <button type="submit" class="btn btn-primary" data-i18n="common.search">Buscar</button>
         </div>
     </form>
 
     <?php if ($ticket !== null): ?>
-        <article class="space-y-6 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+        <article class="card space-y-6 p-6">
             <header class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
                 <div>
                     <p class="text-xs uppercase tracking-wide text-slate-500" data-i18n="client.protocol">Protocolo</p>
@@ -61,7 +62,7 @@ $emailValue = e($old['email'] ?? ($_GET['email'] ?? ''));
                 </div>
                 <div class="text-right">
                     <p class="text-xs uppercase tracking-wide text-slate-500" data-i18n="common.status">Status</p>
-                    <span class="status-pill" data-i18n="status.<?= e((string) $ticket['status']) ?>"><?= e((string) $ticket['status']) ?></span>
+                    <span class="status-pill" data-status="<?= e((string) $ticket['status']) ?>" data-i18n="status.<?= e((string) $ticket['status']) ?>"><?= e((string) $ticket['status']) ?></span>
                 </div>
             </header>
 
@@ -118,7 +119,7 @@ $emailValue = e($old['email'] ?? ($_GET['email'] ?? ''));
                     <ul class="space-y-2 text-sm">
                         <?php foreach ($attachments as $file): ?>
                             <li>
-                                <a class="text-sky-700 hover:underline" href="/<?= e(ltrim((string) $file['file_path'], '/')) ?>" target="_blank" rel="noopener">
+                                <a class="link" href="/<?= e(ltrim((string) $file['file_path'], '/')) ?>" target="_blank" rel="noopener">
                                     <?= e((string) $file['file_name']) ?>
                                 </a>
                                 <span class="text-slate-400">· <?= e((string) $file['uploaded_at']) ?></span>
@@ -140,9 +141,9 @@ $emailValue = e($old['email'] ?? ($_GET['email'] ?? ''));
                     </label>
                     <label class="block">
                         <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.attachments">Anexos (fotos / PDF)</span>
-                        <input type="file" name="attachments[]" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,image/*,application/pdf" class="form-input file:mr-3 file:rounded file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-sm file:text-white">
+                        <input type="file" name="attachments[]" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,image/*,application/pdf" class="form-input">
                     </label>
-                    <button type="submit" class="rounded bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800" data-i18n="common.submit">Enviar</button>
+                    <button type="submit" class="btn btn-primary" data-i18n="common.submit">Enviar</button>
                 </form>
             </section>
         </article>

@@ -11,20 +11,21 @@ $origins = $origins ?? \App\Models\Product::PURCHASE_ORIGINS;
 $val = static fn(string $key): string => e($old[$key] ?? '');
 ?>
 <section class="space-y-6">
-    <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-slate-900" data-i18n="client.create_title">Abrir Chamado de Suporte</h1>
-        <p class="mt-1 text-slate-600" data-i18n="client.create_subtitle">Preencha seus dados, do equipamento e descreva o problema.</p>
+    <div class="page-head">
+        <p class="kicker" data-i18n="brand.support">Suporte &amp; RMA</p>
+        <h1 data-i18n="client.create_title">Abrir Chamado de Suporte</h1>
+        <p data-i18n="client.create_subtitle">Preencha seus dados, do equipamento e descreva o problema.</p>
     </div>
 
     <?php if ($errors !== []): ?>
-        <div class="rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+        <div class="alert alert-error" role="alert">
             <?php foreach (array_keys($errors) as $key): ?>
                 <p data-i18n="<?= e($key) ?>"><?= e($key) ?></p>
             <?php endforeach; ?>
         </div>
     <?php endif; ?>
 
-    <form method="post" action="/?route=ticket/store" enctype="multipart/form-data" class="space-y-8 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <form method="post" action="/?route=ticket/store" enctype="multipart/form-data" class="card space-y-8 p-6 md:p-8">
         <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
 
         <fieldset class="space-y-4">
@@ -130,14 +131,14 @@ $val = static fn(string $key): string => e($old[$key] ?? '');
             </label>
             <label class="block">
                 <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.attachments">Anexos (fotos / PDF)</span>
-                <input type="file" name="attachments[]" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,image/*,application/pdf" class="form-input file:mr-3 file:rounded file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-sm file:text-white">
+                <input type="file" name="attachments[]" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,image/*,application/pdf" class="form-input">
                 <span class="mt-1 block text-xs text-slate-500" data-i18n="client.attachments_hint">Até 5 arquivos · máx. 5 MB cada · JPG, PNG, GIF, WEBP ou PDF</span>
             </label>
         </fieldset>
 
         <div class="flex flex-wrap gap-3 border-t border-slate-100 pt-6">
-            <button type="submit" class="rounded bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800" data-i18n="common.submit">Enviar</button>
-            <a href="/?route=ticket/track" class="rounded border border-slate-300 px-5 py-2.5 text-sm text-slate-700 hover:bg-slate-50" data-i18n="nav.track_ticket">Acompanhar Chamado</a>
+            <button type="submit" class="btn btn-primary" data-i18n="common.submit">Enviar</button>
+            <a href="/?route=ticket/track" class="btn btn-ghost" data-i18n="nav.track_ticket">Acompanhar Chamado</a>
         </div>
     </form>
 </section>

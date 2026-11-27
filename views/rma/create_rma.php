@@ -25,15 +25,15 @@ $val = static fn(string $key, string $default = ''): string => e((string) ($old[
 <section class="space-y-6">
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-            <a href="/?route=admin/ticket&amp;id=<?= (int) $ticket['id'] ?>" class="text-sm text-sky-700 hover:underline" data-i18n="common.back">Voltar</a>
-            <h1 class="mt-1 text-2xl font-semibold tracking-tight text-slate-900" data-i18n="admin.generate_rma">Gerar RMA</h1>
+            <a href="/?route=admin/ticket&amp;id=<?= (int) $ticket['id'] ?>" class="link text-sm" data-i18n="common.back">Voltar</a>
+            <h1 class="page-head" data-i18n="admin.generate_rma">Gerar RMA</h1>
             <p class="mt-1 text-slate-600">
                 <span data-i18n="client.protocol">Protocolo</span>:
                 <span class="font-mono font-medium"><?= e((string) $ticket['protocol']) ?></span>
                 — <?= e((string) $ticket['company_name']) ?>
             </p>
         </div>
-        <div class="rounded border border-slate-200 bg-white px-4 py-2 text-sm">
+        <div class="card px-4 py-2 text-sm">
             <span class="text-slate-500" data-i18n="rma.number">RMA Number</span>:
             <strong class="font-mono text-lg"><?= e($previewNumber) ?></strong>
             <span class="text-xs text-slate-400" data-i18n="rma.preview_hint">(prévia)</span>
@@ -41,12 +41,12 @@ $val = static fn(string $key, string $default = ''): string => e((string) ($old[
     </div>
 
     <?php if ($existing !== []): ?>
-        <div class="rounded border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+        <div class="alert alert-info">
             <p data-i18n="rma.existing_notice">Já existem RMAs para este ticket:</p>
             <ul class="mt-2 list-disc pl-5">
                 <?php foreach ($existing as $row): ?>
                     <li>
-                        <a class="font-mono text-sky-800 underline" href="/?route=rma/print&amp;id=<?= (int) $row['id'] ?>">
+                        <a class="link font-mono" href="/?route=rma/print&amp;id=<?= (int) $row['id'] ?>">
                             RMA <?= e((string) $row['rma_number']) ?>
                         </a>
                         — <?= e((string) $row['date_issued']) ?> / <?= e((string) $row['action_required']) ?>
@@ -57,14 +57,14 @@ $val = static fn(string $key, string $default = ''): string => e((string) ($old[
     <?php endif; ?>
 
     <?php if ($errors !== []): ?>
-        <div class="rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+        <div class="alert alert-error" role="alert">
             <?php foreach (array_keys($errors) as $key): ?>
                 <p data-i18n="<?= e($key) ?>"><?= e($key) ?></p>
             <?php endforeach; ?>
         </div>
     <?php endif; ?>
 
-    <form method="post" action="/?route=rma/store" class="space-y-6 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <form method="post" action="/?route=rma/store" class="card space-y-6 p-6">
         <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="ticket_id" value="<?= (int) $ticket['id'] ?>">
 
@@ -146,15 +146,15 @@ $val = static fn(string $key, string $default = ''): string => e((string) ($old[
             </label>
         </fieldset>
 
-        <div class="rounded border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+        <div class="alert alert-info">
             <p class="font-medium" data-i18n="rma.return_address_title">Endereço obrigatório de envio</p>
             <p class="mt-1">Prime Life — 5550 Glades Rd, Boca Raton, FL 33431, Suite 300</p>
             <p>Contact Person: Décio Júnior | 346 6260672 | Mon - Fri 9 AM - 5 PM</p>
         </div>
 
         <div class="flex flex-wrap gap-3">
-            <button type="submit" class="rounded bg-sky-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-sky-800" data-i18n="rma.issue">Emitir RMA</button>
-            <a href="/?route=admin/ticket&amp;id=<?= (int) $ticket['id'] ?>" class="rounded border border-slate-300 px-5 py-2.5 text-sm text-slate-700 hover:bg-slate-50" data-i18n="common.cancel">Cancelar</a>
+            <button type="submit" class="btn btn-accent" data-i18n="rma.issue">Emitir RMA</button>
+            <a href="/?route=admin/ticket&amp;id=<?= (int) $ticket['id'] ?>" class="btn btn-ghost" data-i18n="common.cancel">Cancelar</a>
         </div>
     </form>
 </section>

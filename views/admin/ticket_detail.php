@@ -29,22 +29,22 @@ $successKey = match ($flash ?? null) {
 <section class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <a href="/?route=admin" class="text-sm text-sky-700 hover:underline" data-i18n="common.back">Voltar</a>
-            <h1 class="mt-1 text-2xl font-semibold tracking-tight text-slate-900" data-i18n="admin.ticket_detail">Detalhe do chamado</h1>
+            <a href="/?route=admin" class="link text-sm" data-i18n="common.back">Voltar</a>
+            <h1 class="page-head" data-i18n="admin.ticket_detail">Detalhe do chamado</h1>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-            <div class="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm">
+            <div class="notice-new">
                 <span data-i18n="admin.new_tickets">Novos tickets</span>
-                <span class="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold text-white"><?= (int) $newCount ?></span>
+                <span class="badge-count"><?= (int) $newCount ?></span>
             </div>
             <a href="/?route=rma/create&amp;ticket_id=<?= (int) $ticket['id'] ?>"
-               class="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+               class="btn btn-accent"
                data-i18n="admin.generate_rma">Gerar RMA</a>
         </div>
     </div>
 
     <?php if ($errors !== []): ?>
-        <div class="rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+        <div class="alert alert-error" role="alert">
             <?php foreach (array_keys($errors) as $key): ?>
                 <p data-i18n="<?= e($key) ?>"><?= e($key) ?></p>
             <?php endforeach; ?>
@@ -52,18 +52,18 @@ $successKey = match ($flash ?? null) {
     <?php endif; ?>
 
     <?php if ($successKey): ?>
-        <div class="rounded border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" data-i18n="<?= e($successKey) ?>">OK</div>
+        <div class="alert alert-success" data-i18n="<?= e($successKey) ?>">OK</div>
     <?php endif; ?>
 
     <div class="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-        <article class="space-y-6 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+        <article class="card space-y-6 p-6">
             <header class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
                 <div>
                     <p class="text-xs uppercase tracking-wide text-slate-500" data-i18n="client.protocol">Protocolo</p>
                     <p class="font-mono text-xl font-semibold"><?= e((string) $ticket['protocol']) ?></p>
                     <p class="mt-1 text-sm text-slate-600"><?= e((string) $ticket['company_name']) ?> — <?= e((string) $ticket['contact_person']) ?></p>
                 </div>
-                <span class="status-pill" data-i18n="status.<?= e((string) $ticket['status']) ?>"><?= e((string) $ticket['status']) ?></span>
+                <span class="status-pill" data-status="<?= e((string) $ticket['status']) ?>" data-i18n="status.<?= e((string) $ticket['status']) ?>"><?= e((string) $ticket['status']) ?></span>
             </header>
 
             <div class="grid gap-4 text-sm sm:grid-cols-2">
@@ -139,7 +139,7 @@ $successKey = match ($flash ?? null) {
                     <ul class="space-y-2 text-sm">
                         <?php foreach ($attachments as $file): ?>
                             <li>
-                                <a class="text-sky-700 hover:underline" href="/<?= e(ltrim((string) $file['file_path'], '/')) ?>" target="_blank" rel="noopener">
+                                <a class="link" href="/<?= e(ltrim((string) $file['file_path'], '/')) ?>" target="_blank" rel="noopener">
                                     <?= e((string) $file['file_name']) ?>
                                 </a>
                                 <span class="text-slate-400">· <?= e((string) ($file['file_type'] ?: '')) ?> · <?= e((string) $file['uploaded_at']) ?></span>
@@ -155,7 +155,7 @@ $successKey = match ($flash ?? null) {
                     <ul class="space-y-2 text-sm">
                         <?php foreach ($rmaRecords as $rmaRow): ?>
                             <li>
-                                <a class="font-mono text-sky-700 hover:underline" href="/?route=rma/print&amp;id=<?= (int) $rmaRow['id'] ?>">
+                                <a class="link font-mono" href="/?route=rma/print&amp;id=<?= (int) $rmaRow['id'] ?>">
                                     RMA <?= e((string) $rmaRow['rma_number']) ?>
                                 </a>
                                 <span class="text-slate-400">· <?= e((string) $rmaRow['date_issued']) ?> · <?= e((string) $rmaRow['action_required']) ?></span>
@@ -167,7 +167,7 @@ $successKey = match ($flash ?? null) {
         </article>
 
         <aside class="space-y-6">
-            <form method="post" action="/?route=admin/status" class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+            <form method="post" action="/?route=admin/status" class="card space-y-4 p-5">
                 <h2 class="text-base font-medium text-slate-900" data-i18n="admin.change_status">Alterar status</h2>
                 <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="ticket_id" value="<?= (int) $ticket['id'] ?>">
@@ -188,10 +188,10 @@ $successKey = match ($flash ?? null) {
                         <?php endforeach; ?>
                     </select>
                 </label>
-                <button type="submit" class="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800" data-i18n="common.save">Salvar</button>
+                <button type="submit" class="btn btn-primary" data-i18n="common.save">Salvar</button>
             </form>
 
-            <form method="post" action="/?route=admin/reply" class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+            <form method="post" action="/?route=admin/reply" class="card space-y-4 p-5">
                 <h2 class="text-base font-medium text-slate-900" data-i18n="admin.reply_client">Responder ao cliente</h2>
                 <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="ticket_id" value="<?= (int) $ticket['id'] ?>">
@@ -212,7 +212,7 @@ $successKey = match ($flash ?? null) {
                     <span data-i18n="admin.internal_note">Nota interna</span>
                 </label>
                 <p class="text-xs text-slate-500" data-i18n="admin.internal_hint">Notas internas ficam visíveis apenas para a equipe Prime Life Science.</p>
-                <button type="submit" class="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800" data-i18n="common.submit">Enviar</button>
+                <button type="submit" class="btn btn-primary" data-i18n="common.submit">Enviar</button>
             </form>
         </aside>
     </div>
