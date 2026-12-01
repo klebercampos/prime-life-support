@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use PDO;
+
+final class TicketEvent
+{
+    public function __construct(private readonly PDO $db)
+    {
+    }
+
+    /**
+     * @param array<string, mixed>|null $meta
+     */
+    public function record(
+        int $ticketId,
+        string $eventType,
+        string $summary,
+        ?string $actorType = null,
+        ?string $actorName = null,
+        string $visibility = 'ALL_PARTICIPANTS',
+        ?array $meta = null
+    ): int {
+        $stmt = $this->db->prepare(
+            'INSERT INTO ticket_events
+            (ticket_id, event_type, summary, actor_type, actor_name, visibility, meta_json)
+            VALUES
+            (:ticket_id, :event_type, :summary, :actor_type, :actor_name, :visibility, :meta_json)'
+        );
+        $stmt->execute([
+            'ticket_id' => $ticketId,
+            'event_type' => $eventType,
+            'summary' => $summary,
+            'actor_type' => $actorType,
+            'actor_name' => $actorName,
+            'visibility' => $visibility,
+            'meta_json' => $meta !== null ? json_encode($meta, JSON_UNESCAPED_UNICODE) : null,
+        ]);
+        return (int) $this->db->lastInsertId();
+    }
+
+    /**
+     * @param list<string>|null $allowedVisibilities
+     * @return list<array<string, mixed>>
+     */
+    public function listByTicket(int $ticketId, ?array $allowedVisibilities = null): array
+    {
+        $sql = 'SELECT * FROM ticket_events WHERE ticket_id = :ticket_id';
+        $params = ['ticket_id' => $ticketId];
+        if ($allowedVisibilities !== null && $allowedVisibilities !== []) {
+            $placeholders = [];
+            foreach (array_values($allowedVisibilities) as $i => $vis) {
+                $key = 'v' . $i;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $vis;
+            }
+            $sql .= ' AND visibility IN (' . implode(',', $placeholders) . ')';
+        }
+        $sql .= ' ORDER BY created_at ASC, id ASC';
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+}

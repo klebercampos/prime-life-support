@@ -97,6 +97,22 @@ return [
         'encryption' => env('MAIL_ENCRYPTION', 'tls'),
         'from_address' => env('MAIL_FROM_ADDRESS', 'support@primelifescience.com'),
         'from_name' => env('MAIL_FROM_NAME', 'Prime Life Science Support'),
+        'reply_to' => env('MAIL_REPLY_TO', env('MAIL_FROM_ADDRESS', 'support@primelifescience.com')),
+        'timeout' => (int) env('MAIL_TIMEOUT', 20),
+        // When SMTP fails: keep a copy in storage/mail_log and optionally count as success.
+        'accept_log_fallback_as_success' => (bool) env('MAIL_ACCEPT_LOG_FALLBACK', false),
+        'allow_mail_fallback' => (bool) env('MAIL_ALLOW_PHP_MAIL', false),
+        'force_local_log' => (bool) env('MAIL_FORCE_LOCAL_LOG', false),
+    ],
+    'notifications' => [
+        'enabled' => (bool) env('NOTIFICATIONS_ENABLED', true),
+        'max_attempts' => (int) env('NOTIFICATIONS_MAX_ATTEMPTS', 5),
+        'batch_size' => (int) env('NOTIFICATIONS_BATCH_SIZE', 25),
+        // Process the enqueued item immediately in-request (still non-blocking for DB commit callers).
+        'process_after_enqueue' => (bool) env('NOTIFICATIONS_PROCESS_AFTER_ENQUEUE', true),
+        // Homologation (UI in etapa 5; env-driven core ready now).
+        'homologation_mode' => (bool) env('MAIL_HOMOLOGATION_MODE', false),
+        'homologation_recipients' => env('MAIL_HOMOLOGATION_RECIPIENTS', ''),
     ],
     'company' => [
         'name' => env('COMPANY_NAME', 'Prime Life Science Corp.'),
@@ -106,5 +122,12 @@ return [
         'attention' => env('COMPANY_ATTENTION', 'Decio Júnior'),
         'address' => env('COMPANY_ADDRESS', '5550 Glades Rd, Boca Raton, FL 33431, Suite 300'),
         'rma_processed_by' => env('RMA_PROCESSED_BY', 'Kleber Campos'),
+    ],
+    'security' => [
+        'session_lifetime' => (int) env('SESSION_LIFETIME', 7200),
+        'login_max_attempts' => (int) env('LOGIN_MAX_ATTEMPTS', 5),
+        'login_window_seconds' => (int) env('LOGIN_WINDOW_SECONDS', 900),
+        'ticket_access_ttl' => (int) env('TICKET_ACCESS_TTL', 14400),
+        'invite_ttl' => (int) env('INVITE_TTL', 2592000),
     ],
 ];

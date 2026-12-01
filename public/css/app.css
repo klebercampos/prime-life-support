@@ -281,7 +281,8 @@
 }
 
 @media print {
-  header,
+  /* Hide portal chrome only — keep .rma-doc__header visible */
+  .site-header,
   footer,
   .no-print {
     display: none !important;
@@ -302,10 +303,17 @@
     padding: 0;
   }
 
+  .rma-doc__header {
+    display: flex !important;
+  }
+
+  .rma-doc__table thead {
+    display: table-header-group;
+  }
+
   .rma-doc__block,
   .rma-doc__ship,
-  .rma-doc__table th,
-  .rma-doc__table td {
+  .rma-doc__table tr {
     break-inside: avoid;
   }
 }

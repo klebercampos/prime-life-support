@@ -6,21 +6,28 @@ declare(strict_types=1);
 /** @var ?array<string, mixed> $ticket */
 /** @var list<array<string, mixed>> $messages */
 /** @var list<array<string, mixed>> $attachments */
+/** @var list<array<string, mixed>> $events */
 /** @var mixed $flashMessage */
+/** @var string $accessTokenPlain */
+/** @var string $viewer */
 
 $errors = $errors ?? [];
 $old = $old ?? [];
 $ticket = $ticket ?? null;
 $messages = $messages ?? [];
 $attachments = $attachments ?? [];
+$events = $events ?? [];
+$accessTokenPlain = $accessTokenPlain ?? '';
+$viewer = $viewer ?? 'end_customer';
 $protocolValue = e($old['protocol'] ?? ($_GET['protocol'] ?? ''));
 $emailValue = e($old['email'] ?? ($_GET['email'] ?? ''));
+$tokenValue = e($accessTokenPlain !== '' ? $accessTokenPlain : ($old['token'] ?? ($_GET['token'] ?? '')));
 ?>
 <section class="space-y-6">
     <div class="page-head">
         <p class="kicker" data-i18n="brand.support">Suporte &amp; RMA</p>
         <h1 data-i18n="client.track_title">Acompanhar Chamado</h1>
-        <p data-i18n="client.track_subtitle">Informe o protocolo e o e-mail para consultar o status.</p>
+        <p data-i18n="client.track_subtitle">Informe o protocolo e o e-mail, ou use o link de convite.</p>
     </div>
 
     <?php if ($errors !== []): ?>
@@ -35,22 +42,28 @@ $emailValue = e($old['email'] ?? ($_GET['email'] ?? ''));
         <div class="alert alert-success" data-i18n="client.message_sent">Mensagem enviada com sucesso.</div>
     <?php endif; ?>
 
-    <form method="post" action="/?route=ticket/lookup" class="card p-6">
-        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
-        <div class="grid gap-4 sm:grid-cols-2">
-            <label class="block">
-                <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.protocol">Protocolo</span>
-                <input required name="protocol" value="<?= $protocolValue ?>" placeholder="PLS-2026-1001" class="form-input font-mono" data-i18n="client.protocol_placeholder" data-i18n-attr="placeholder">
-            </label>
-            <label class="block">
-                <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.email">E-mail</span>
-                <input required type="email" name="email" value="<?= $emailValue ?>" class="form-input">
-            </label>
-        </div>
-        <div class="mt-4">
-            <button type="submit" class="btn btn-primary" data-i18n="common.search">Buscar</button>
-        </div>
-    </form>
+    <?php if ($ticket === null): ?>
+        <form method="post" action="/?route=ticket/lookup" class="card p-6">
+            <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <label class="block">
+                    <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.protocol">Protocolo</span>
+                    <input name="protocol" value="<?= $protocolValue ?>" placeholder="PLS-XXXXXXXXXX" class="form-input font-mono" data-i18n="client.protocol_placeholder" data-i18n-attr="placeholder">
+                </label>
+                <label class="block">
+                    <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.email">E-mail</span>
+                    <input type="email" name="email" value="<?= $emailValue ?>" class="form-input">
+                </label>
+                <label class="block sm:col-span-2">
+                    <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.invite_token">Token de convite (opcional)</span>
+                    <input name="token" value="<?= $tokenValue ?>" class="form-input font-mono" autocomplete="off">
+                </label>
+            </div>
+            <div class="mt-4">
+                <button type="submit" class="btn btn-primary" data-i18n="common.search">Buscar</button>
+            </div>
+        </form>
+    <?php endif; ?>
 
     <?php if ($ticket !== null): ?>
         <article class="card space-y-6 p-6">
@@ -59,6 +72,10 @@ $emailValue = e($old['email'] ?? ($_GET['email'] ?? ''));
                     <p class="text-xs uppercase tracking-wide text-slate-500" data-i18n="client.protocol">Protocolo</p>
                     <h2 class="font-mono text-xl font-semibold text-slate-900"><?= e((string) $ticket['protocol']) ?></h2>
                     <p class="mt-1 text-sm text-slate-600"><?= e((string) $ticket['company_name']) ?> — <?= e((string) $ticket['contact_person']) ?></p>
+                    <p class="mt-1 text-xs text-slate-500">
+                        <span data-i18n="client.viewing_as">Visualizando como</span>:
+                        <span data-i18n="client.channel.<?= e($viewer) ?>"><?= e($viewer) ?></span>
+                    </p>
                 </div>
                 <div class="text-right">
                     <p class="text-xs uppercase tracking-wide text-slate-500" data-i18n="common.status">Status</p>
@@ -84,6 +101,20 @@ $emailValue = e($old['email'] ?? ($_GET['email'] ?? ''));
                     <p class="mt-1 whitespace-pre-wrap text-slate-800"><?= e((string) $ticket['issue_description']) ?></p>
                 </div>
             </div>
+
+            <?php if ($events !== []): ?>
+                <section>
+                    <h3 class="mb-3 text-base font-medium text-slate-900" data-i18n="client.events">Eventos</h3>
+                    <ol class="space-y-2 text-sm text-slate-700">
+                        <?php foreach ($events as $ev): ?>
+                            <li>
+                                <time class="text-xs text-slate-400" datetime="<?= e((string) $ev['created_at']) ?>"><?= e((string) $ev['created_at']) ?></time>
+                                — <?= e((string) $ev['summary']) ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ol>
+                </section>
+            <?php endif; ?>
 
             <section>
                 <h3 class="mb-3 text-base font-medium text-slate-900" data-i18n="client.timeline">Histórico do chamado</h3>
@@ -119,7 +150,7 @@ $emailValue = e($old['email'] ?? ($_GET['email'] ?? ''));
                     <ul class="space-y-2 text-sm">
                         <?php foreach ($attachments as $file): ?>
                             <li>
-                                <a class="link" href="/<?= e(ltrim((string) $file['file_path'], '/')) ?>" target="_blank" rel="noopener">
+                                <a class="link" href="/?route=file/download&amp;id=<?= (int) $file['id'] ?><?= $tokenValue !== '' ? '&amp;token=' . rawurlencode(html_entity_decode($tokenValue)) : '' ?>" rel="noopener">
                                     <?= e((string) $file['file_name']) ?>
                                 </a>
                                 <span class="text-slate-400">· <?= e((string) $file['uploaded_at']) ?></span>
@@ -135,6 +166,9 @@ $emailValue = e($old['email'] ?? ($_GET['email'] ?? ''));
                     <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
                     <input type="hidden" name="protocol" value="<?= e((string) $ticket['protocol']) ?>">
                     <input type="hidden" name="email" value="<?= e((string) $ticket['email']) ?>">
+                    <?php if ($tokenValue !== ''): ?>
+                        <input type="hidden" name="token" value="<?= $tokenValue ?>">
+                    <?php endif; ?>
                     <label class="block">
                         <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.new_message">Mensagem</span>
                         <textarea required name="message" rows="4" class="form-input" minlength="3"></textarea>

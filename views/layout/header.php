@@ -4,6 +4,9 @@ declare(strict_types=1);
 $config = $config ?? require dirname(__DIR__, 2) . '/config/config.php';
 $pageTitle = $pageTitle ?? ($config['app']['name'] ?? 'Prime Life Science Support');
 $currentPath = $currentPath ?? ($_GET['route'] ?? '/');
+if (!isset($authUser)) {
+    $authUser = $_SESSION['auth_user'] ?? null;
+}
 $navCurrent = static function (bool $active): string {
     return $active ? ' site-nav__link is-current' : ' site-nav__link';
 };
@@ -65,7 +68,21 @@ $navCurrent = static function (bool $active): string {
         <nav class="site-nav" aria-label="Main">
             <a href="/?route=ticket/create" class="<?= $navCurrent($currentPath === 'ticket/create') ?>" data-i18n="nav.new_ticket">Abrir Chamado</a>
             <a href="/?route=ticket/track" class="<?= $navCurrent($currentPath === 'ticket/track') ?>" data-i18n="nav.track_ticket">Acompanhar Chamado</a>
-            <a href="/?route=admin" class="<?= $navCurrent(str_starts_with((string) $currentPath, 'admin')) ?>" data-i18n="nav.admin">Painel Prime Life</a>
+            <?php if (is_array($authUser)): ?>
+                <?php if (($authUser['role'] ?? '') === 'distributor'): ?>
+                    <a href="/?route=admin" class="<?= $navCurrent($currentPath === 'admin' || str_starts_with((string) $currentPath, 'admin/ticket')) ?>" data-i18n="nav.distributor_portal">Portal Distribuidor</a>
+                <?php else: ?>
+                    <a href="/?route=admin" class="<?= $navCurrent($currentPath === 'admin' || str_starts_with((string) $currentPath, 'admin/ticket')) ?>" data-i18n="nav.admin">Painel Prime Life</a>
+                    <a href="/?route=admin/equipment" class="<?= $navCurrent($currentPath === 'admin/equipment') ?>" data-i18n="admin.equipment">Equipamento</a>
+                    <a href="/?route=admin/organizations" class="<?= $navCurrent(str_starts_with((string) $currentPath, 'admin/organizations')) ?>" data-i18n="nav.organizations">Organizações</a>
+                    <a href="/?route=admin/notifications" class="<?= $navCurrent($currentPath === 'admin/notifications') ?>" data-i18n="nav.notifications">Notificações</a>
+                    <?php if (($authUser['role'] ?? '') === 'admin'): ?>
+                        <a href="/?route=admin/users" class="<?= $navCurrent($currentPath === 'admin/users') ?>" data-i18n="nav.users">Usuários</a>
+                    <?php endif; ?>
+                <?php endif; ?>
+            <?php else: ?>
+                <a href="/?route=auth/login" class="<?= $navCurrent($currentPath === 'auth/login') ?>" data-i18n="nav.login">Login</a>
+            <?php endif; ?>
         </nav>
 
         <div class="lang-switch" role="group" aria-label="Language">
@@ -76,6 +93,9 @@ $navCurrent = static function (bool $active): string {
             <button type="button" data-set-lang="en-US" class="lang-btn" aria-pressed="false">
                 <span data-i18n="lang.en">English (US)</span>
             </button>
+            <?php if (is_array($authUser)): ?>
+                <a href="/?route=auth/logout" class="lang-btn" data-i18n="nav.logout">Sair</a>
+            <?php endif; ?>
         </div>
     </div>
 </header>

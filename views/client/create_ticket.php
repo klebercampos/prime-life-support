@@ -29,6 +29,26 @@ $val = static fn(string $key): string => e($old[$key] ?? '');
         <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
 
         <fieldset class="space-y-4">
+            <legend class="text-lg font-medium text-slate-900" data-i18n="client.section.channel">Quem está abrindo o chamado</legend>
+            <label class="block max-w-md">
+                <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.opened_by_channel">Canal de abertura</span>
+                <select name="opened_by_channel" class="form-input" required>
+                    <?php
+                    $channel = $old['opened_by_channel'] ?? 'end_customer';
+                    $channels = [
+                        'end_customer' => 'Cliente final',
+                        'distributor' => 'Distribuidor',
+                        'prime' => 'Equipe Prime',
+                    ];
+                    foreach ($channels as $value => $label):
+                    ?>
+                        <option value="<?= e($value) ?>" <?= $channel === $value ? 'selected' : '' ?> data-i18n="client.channel.<?= e($value) ?>"><?= e($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+        </fieldset>
+
+        <fieldset class="space-y-4 border-t border-slate-100 pt-6">
             <legend class="text-lg font-medium text-slate-900" data-i18n="client.section.customer">Dados do Cliente</legend>
             <div class="grid gap-4 sm:grid-cols-2">
                 <label class="block sm:col-span-2">

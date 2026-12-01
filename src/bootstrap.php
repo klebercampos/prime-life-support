@@ -6,6 +6,19 @@ declare(strict_types=1);
  * Minimal PSR-4 style autoloader for App\* classes.
  */
 
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $secure,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_name('pls_session');
+    session_start();
+}
+
 spl_autoload_register(static function (string $class): void {
     $prefix = 'App\\';
     if (!str_starts_with($class, $prefix)) {
@@ -97,5 +110,53 @@ if (!function_exists('csrf_verify')) {
         return is_string($token)
             && isset($_SESSION['_csrf'])
             && hash_equals((string) $_SESSION['_csrf'], $token);
+    }
+}
+
+if (!function_exists('grant_ticket_access')) {
+    /**
+     * Grants temporary session access to a ticket after protocol+email or invite token.
+     */
+    function grant_ticket_access(
+        int $ticketId,
+        string $email = '',
+        int $ttlSeconds = 14400,
+        string $viewer = 'end_customer'
+    ): void {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            session_start();
+        }
+        if (!in_array($viewer, ['end_customer', 'distributor', 'prime'], true)) {
+            $viewer = 'end_customer';
+        }
+        $_SESSION['ticket_access'][$ticketId] = [
+            'email' => strtolower(trim($email)),
+            'viewer' => $viewer,
+            'expires' => time() + max(300, $ttlSeconds),
+        ];
+    }
+}
+
+if (!function_exists('ticket_access_viewer')) {
+    function ticket_access_viewer(int $ticketId): ?string
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            session_start();
+        }
+        $access = $_SESSION['ticket_access'][$ticketId] ?? null;
+        if (!is_array($access)) {
+            return null;
+        }
+        if ((int) ($access['expires'] ?? 0) <= time()) {
+            return null;
+        }
+        return (string) ($access['viewer'] ?? 'end_customer');
+    }
+}
+
+if (!function_exists('client_ip')) {
+    function client_ip(): string
+    {
+        return (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
     }
 }

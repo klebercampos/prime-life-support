@@ -2,16 +2,41 @@
 declare(strict_types=1);
 
 /** @var array<string, mixed> $rma */
+/** @var list<array<string, mixed>> $items */
+/** @var list<array<string, mixed>> $versions */
 /** @var array<int, string> $reasonCodes */
+/** @var list<string> $statuses */
 /** @var array<string, mixed> $company */
+/** @var mixed $flash */
+/** @var array<string, bool> $errors */
 
 $rma = $rma ?? [];
+$items = $items ?? [];
+$versions = $versions ?? [];
 $reasonCodes = $reasonCodes ?? \App\Models\Rma::REASON_CODES;
+$statuses = $statuses ?? \App\Models\Rma::STATUSES;
 $company = $company ?? [];
-$reasonCode = (int) ($rma['reason_code'] ?? 0);
-$description = trim((string) ($rma['product_name'] ?? ''));
-if (!empty($rma['brand']) || !empty($rma['model'])) {
-    $description .= ' (' . trim(($rma['brand'] ?? '') . ' ' . ($rma['model'] ?? '')) . ')';
+$errors = $errors ?? [];
+$reasonCodesInUse = [];
+
+if ($items === []) {
+    $description = trim((string) ($rma['product_name'] ?? ''));
+    if (!empty($rma['brand']) || !empty($rma['model'])) {
+        $description .= ' (' . trim(($rma['brand'] ?? '') . ' ' . ($rma['model'] ?? '')) . ')';
+    }
+    $items = [[
+        'quantity' => (int) ($rma['quantity'] ?? 1),
+        'item_number' => $rma['item_number'] ?? null,
+        'description' => $description,
+        'po_number' => $rma['po_number'] ?? null,
+        'serial_number' => $rma['serial_number'] ?? null,
+        'reason_code' => (int) ($rma['reason_code'] ?? 0),
+        'action_required' => $rma['action_required'] ?? 'Repair',
+        'replacement_serial_number' => null,
+    ]];
+}
+foreach ($items as $it) {
+    $reasonCodesInUse[(int) ($it['reason_code'] ?? 0)] = true;
 }
 ?>
 <section class="space-y-4">
@@ -23,6 +48,18 @@ if (!empty($rma['brand']) || !empty($rma['model'])) {
         <button type="button" onclick="window.print()" class="btn btn-primary" data-i18n="rma.print">Imprimir / Salvar PDF</button>
     </div>
 
+    <?php if ($errors !== []): ?>
+        <div class="no-print alert alert-error" role="alert">
+            <?php foreach (array_keys($errors) as $key): ?>
+                <p data-i18n="<?= e($key) ?>"><?= e($key) ?></p>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($flash): ?>
+        <div class="no-print alert alert-success" data-i18n="admin.success.generic">OK</div>
+    <?php endif; ?>
+
     <article class="rma-doc" id="rma-document">
         <header class="rma-doc__header">
             <div class="rma-doc__brand">
@@ -30,7 +67,7 @@ if (!empty($rma['brand']) || !empty($rma['model'])) {
                 <h1 data-i18n="brand.name">Prime Life Science Corp.</h1>
                 <p class="rma-doc__website">www.primelifescience.com</p>
                 <p class="rma-doc__title" data-i18n="rma.title">Return Merchandise Authorization</p>
-                <p class="rma-doc__rev">REV-01</p>
+                <p class="rma-doc__rev">REV-01<?php if (!empty($rma['version']) && (int) $rma['version'] > 1): ?> · v<?= (int) $rma['version'] ?><?php endif; ?></p>
             </div>
             <div class="rma-doc__contacts">
                 <p><span data-i18n="client.email">E-mail</span>: support@primelifescience.com</p>
@@ -81,18 +118,22 @@ if (!empty($rma['brand']) || !empty($rma['model'])) {
                         <th data-i18n="client.serial_number">Serial Number</th>
                         <th data-i18n="rma.reason_code">Reason Code</th>
                         <th data-i18n="rma.action_required">Credit, Replace or Repair?</th>
+                        <th data-i18n="rma.replacement_serial">Replacement Serial</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr>
-                        <td><?= (int) $rma['quantity'] ?></td>
-                        <td><?= e((string) ($rma['item_number'] ?: '—')) ?></td>
-                        <td><?= e($description) ?></td>
-                        <td><?= e((string) ($rma['po_number'] ?: '—')) ?></td>
-                        <td><?= e((string) $rma['serial_number']) ?></td>
-                        <td><?= $reasonCode ?></td>
-                        <td><?= e((string) $rma['action_required']) ?></td>
-                    </tr>
+                    <?php foreach ($items as $item): ?>
+                        <tr>
+                            <td><?= (int) ($item['quantity'] ?? 1) ?></td>
+                            <td><?= e((string) ($item['item_number'] ?: '—')) ?></td>
+                            <td><?= e((string) ($item['description'] ?? '—')) ?></td>
+                            <td><?= e((string) ($item['po_number'] ?: '—')) ?></td>
+                            <td><?= e((string) ($item['serial_number'] ?: '—')) ?></td>
+                            <td><?= (int) ($item['reason_code'] ?? 0) ?></td>
+                            <td><?= e((string) ($item['action_required'] ?? '—')) ?></td>
+                            <td><?= e((string) ($item['replacement_serial_number'] ?: '—')) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
                 </tbody>
             </table>
         </section>
@@ -147,9 +188,9 @@ if (!empty($rma['brand']) || !empty($rma['model'])) {
             <h2 data-i18n="rma.reason_codes">Return Reason Codes</h2>
             <ol class="rma-doc__reasons">
                 <?php foreach ($reasonCodes as $code => $label): ?>
-                    <li class="<?= $reasonCode === (int) $code ? 'is-selected' : '' ?>">
+                    <li class="<?= !empty($reasonCodesInUse[(int) $code]) ? 'is-selected' : '' ?>">
                         <span data-i18n="rma.reason.<?= (int) $code ?>"><?= (int) $code ?>. <?= e($label) ?></span>
-                        <?php if ($reasonCode === (int) $code): ?>
+                        <?php if (!empty($reasonCodesInUse[(int) $code])): ?>
                             <span class="rma-doc__selected" data-i18n="rma.selected">← selected</span>
                         <?php endif; ?>
                     </li>
@@ -170,6 +211,18 @@ if (!empty($rma['brand']) || !empty($rma['model'])) {
             <p class="rma-doc__protocol">
                 <span data-i18n="client.protocol">Protocolo</span>: <?= e((string) $rma['protocol']) ?>
             </p>
+            <?php if (!empty($rma['tracking_number'])): ?>
+                <p>
+                    <span data-i18n="rma.tracking">Tracking</span>:
+                    <?= e((string) ($rma['shipping_carrier'] ?: '')) ?>
+                    <?= e((string) $rma['tracking_number']) ?>
+                </p>
+            <?php endif; ?>
+        </section>
+
+        <section class="rma-doc__block">
+            <h2 data-i18n="rma.special_comments">Comments / Special Instructions</h2>
+            <p class="rma-doc__value rma-doc__value--wrap"><?= e((string) (($rma['special_comments'] ?? $rma['comments']) ?: '—')) ?></p>
         </section>
 
         <section class="rma-doc__block">
@@ -188,18 +241,134 @@ if (!empty($rma['brand']) || !empty($rma['model'])) {
                     <span class="rma-doc__value"><?= e((string) ($rma['transaction_number'] ?: '—')) ?></span>
                 </div>
                 <div>
-                    <span class="rma-doc__label" data-i18n="rma.date_issued">Date Issued</span>
-                    <span class="rma-doc__value"><?= e((string) $rma['date_issued']) ?></span>
+                    <span class="rma-doc__label" data-i18n="rma.credit_date_issued">Credit Date Issued</span>
+                    <span class="rma-doc__value"><?= e((string) (($rma['credit_date_issued'] ?? '') ?: '—')) ?></span>
                 </div>
                 <div>
                     <span class="rma-doc__label" data-i18n="rma.issued_by">Issued By</span>
-                    <span class="rma-doc__value"><?= e((string) $rma['processed_by']) ?></span>
+                    <span class="rma-doc__value"><?= e((string) (($rma['credit_issued_by'] ?? '') ?: ($rma['processed_by'] ?? '—'))) ?></span>
+                </div>
+                <div>
+                    <span class="rma-doc__label" data-i18n="common.status">Status</span>
+                    <span class="rma-doc__value"><?= e((string) ($rma['status'] ?? 'issued')) ?></span>
                 </div>
                 <div class="rma-span-3">
-                    <span class="rma-doc__label" data-i18n="rma.comments">Comments</span>
-                    <span class="rma-doc__value rma-doc__value--wrap"><?= e((string) ($rma['comments'] ?: '—')) ?></span>
+                    <span class="rma-doc__label" data-i18n="rma.financial_comments">Financial Comments</span>
+                    <span class="rma-doc__value rma-doc__value--wrap"><?= e((string) (($rma['financial_comments'] ?? '') ?: '—')) ?></span>
                 </div>
             </div>
         </section>
     </article>
+
+    <aside class="no-print space-y-6">
+        <?php if (count($versions) > 1): ?>
+            <section class="card p-5">
+                <h2 class="mb-3 text-base font-medium" data-i18n="rma.versions">Histórico de versões</h2>
+                <ul class="space-y-2 text-sm">
+                    <?php foreach ($versions as $ver): ?>
+                        <li>
+                            <a class="link font-mono" href="/?route=rma/print&amp;id=<?= (int) $ver['id'] ?>">
+                                <?= e((string) $ver['rma_number']) ?> · v<?= (int) $ver['version'] ?>
+                            </a>
+                            — <?= e((string) $ver['date_issued']) ?>
+                            <?php if (!empty($ver['revision_reason'])): ?>
+                                · <?= e((string) $ver['revision_reason']) ?>
+                            <?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            </section>
+        <?php endif; ?>
+
+        <form method="post" action="/?route=rma/lifecycle" class="card space-y-4 p-5">
+            <h2 class="text-base font-medium" data-i18n="rma.lifecycle">Ciclo de troca / devolução</h2>
+            <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+            <input type="hidden" name="rma_id" value="<?= (int) $rma['id'] ?>">
+            <div class="grid gap-3 sm:grid-cols-2">
+                <label class="block">
+                    <span class="mb-1 block text-sm font-medium" data-i18n="common.status">Status</span>
+                    <select name="status" class="form-input">
+                        <?php foreach ($statuses as $st): ?>
+                            <option value="<?= e($st) ?>" <?= ($rma['status'] ?? '') === $st ? 'selected' : '' ?> data-i18n="rma.status.<?= e($st) ?>"><?= e($st) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <label class="block">
+                    <span class="mb-1 block text-sm font-medium" data-i18n="rma.item_returned">Item Returned</span>
+                    <select name="item_returned" class="form-input">
+                        <option value="No" <?= ($rma['item_returned'] ?? '') === 'No' ? 'selected' : '' ?>>No</option>
+                        <option value="Yes" <?= ($rma['item_returned'] ?? '') === 'Yes' ? 'selected' : '' ?>>Yes</option>
+                    </select>
+                </label>
+                <label class="block">
+                    <span class="mb-1 block text-sm font-medium" data-i18n="rma.shipping_carrier">Carrier</span>
+                    <input name="shipping_carrier" class="form-input" value="<?= e((string) ($rma['shipping_carrier'] ?? '')) ?>">
+                </label>
+                <label class="block">
+                    <span class="mb-1 block text-sm font-medium" data-i18n="rma.tracking">Tracking</span>
+                    <input name="tracking_number" class="form-input" value="<?= e((string) ($rma['tracking_number'] ?? '')) ?>">
+                </label>
+                <label class="block">
+                    <span class="mb-1 block text-sm font-medium" data-i18n="rma.shipped_at">Shipped At</span>
+                    <input type="datetime-local" name="shipped_at" class="form-input" value="<?= e(str_replace(' ', 'T', substr((string) ($rma['shipped_at'] ?? ''), 0, 16))) ?>">
+                </label>
+                <label class="block">
+                    <span class="mb-1 block text-sm font-medium" data-i18n="rma.date_received">Date Received</span>
+                    <input type="date" name="date_received" class="form-input" value="<?= e((string) ($rma['date_received'] ?? '')) ?>">
+                </label>
+                <label class="block">
+                    <span class="mb-1 block text-sm font-medium" data-i18n="rma.evaluated_at">Evaluated At</span>
+                    <input type="datetime-local" name="evaluated_at" class="form-input" value="<?= e(str_replace(' ', 'T', substr((string) ($rma['evaluated_at'] ?? ''), 0, 16))) ?>">
+                </label>
+                <label class="block">
+                    <span class="mb-1 block text-sm font-medium" data-i18n="rma.credit_issued">Credit Issued</span>
+                    <select name="credit_issued" class="form-input">
+                        <option value="No" <?= ($rma['credit_issued'] ?? '') === 'No' ? 'selected' : '' ?>>No</option>
+                        <option value="Yes" <?= ($rma['credit_issued'] ?? '') === 'Yes' ? 'selected' : '' ?>>Yes</option>
+                    </select>
+                </label>
+                <label class="block">
+                    <span class="mb-1 block text-sm font-medium" data-i18n="rma.credit_amount">Credit Amount</span>
+                    <input type="number" step="0.01" name="credit_amount" class="form-input" value="<?= e((string) ($rma['credit_amount'] ?? '')) ?>">
+                </label>
+                <label class="block">
+                    <span class="mb-1 block text-sm font-medium" data-i18n="rma.credit_date_issued">Credit Date Issued</span>
+                    <input type="date" name="credit_date_issued" class="form-input" value="<?= e((string) ($rma['credit_date_issued'] ?? '')) ?>">
+                </label>
+                <label class="block sm:col-span-2">
+                    <span class="mb-1 block text-sm font-medium" data-i18n="rma.evaluation_notes">Evaluation Notes</span>
+                    <textarea name="evaluation_notes" rows="2" class="form-input"><?= e((string) ($rma['evaluation_notes'] ?? '')) ?></textarea>
+                </label>
+                <label class="block sm:col-span-2">
+                    <span class="mb-1 block text-sm font-medium" data-i18n="rma.financial_comments">Financial Comments</span>
+                    <textarea name="financial_comments" rows="2" class="form-input"><?= e((string) ($rma['financial_comments'] ?? '')) ?></textarea>
+                </label>
+            </div>
+            <?php if ($items !== []): ?>
+                <div class="space-y-2">
+                    <p class="text-sm font-medium" data-i18n="rma.replacement_serial">Replacement Serial</p>
+                    <?php foreach ($items as $item): ?>
+                        <?php if (empty($item['id'])) { continue; } ?>
+                        <label class="block text-sm">
+                            <span class="text-slate-500"><?= e((string) ($item['serial_number'] ?: $item['description'])) ?></span>
+                            <input name="replacement_serial[<?= (int) $item['id'] ?>]" class="form-input mt-1" value="<?= e((string) ($item['replacement_serial_number'] ?? '')) ?>">
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+            <button type="submit" class="btn btn-primary" data-i18n="common.save">Salvar</button>
+        </form>
+
+        <form method="post" action="/?route=rma/revise" class="card space-y-4 p-5">
+            <h2 class="text-base font-medium" data-i18n="rma.revise">Nova revisão</h2>
+            <p class="text-sm text-slate-500" data-i18n="rma.revise_hint">Preserva a versão anterior e cria uma nova revisão do documento.</p>
+            <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+            <input type="hidden" name="rma_id" value="<?= (int) $rma['id'] ?>">
+            <label class="block">
+                <span class="mb-1 block text-sm font-medium" data-i18n="rma.revision_reason">Justificativa</span>
+                <input required name="revision_reason" class="form-input" maxlength="500">
+            </label>
+            <button type="submit" class="btn btn-ghost" data-i18n="rma.create_revision">Criar revisão</button>
+        </form>
+    </aside>
 </section>
