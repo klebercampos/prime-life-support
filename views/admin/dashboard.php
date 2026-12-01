@@ -89,6 +89,7 @@ $queryBase = static function (array $overrides = []) use ($status, $search, $que
                     <span data-i18n="admin.new_tickets">Novos tickets</span>
                     <span class="badge-count" id="admin-new-count"><?= (int) $newCount ?></span>
                 </div>
+                <a class="btn btn-ghost" href="/?route=admin/notifications" data-i18n="nav.notifications">Notificações</a>
                 <a class="btn btn-ghost" href="<?= e($queryBase(['route' => 'admin/export'])) ?>" data-i18n="admin.export_csv">Exportar CSV</a>
                 <a class="btn btn-ghost" href="/?route=admin/equipment" data-i18n="admin.equipment">Histórico equipamento</a>
             </div>

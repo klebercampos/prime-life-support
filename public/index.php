@@ -123,6 +123,31 @@ switch ($route) {
         $admin->export();
         break;
 
+    case 'admin/notifications':
+        $admin->notifications();
+        break;
+
+    case 'admin/notifications/settings':
+        if ($method !== 'POST') {
+            redirect('/?route=admin/notifications');
+        }
+        $admin->saveNotificationSettings();
+        break;
+
+    case 'admin/notifications/resend':
+        if ($method !== 'POST') {
+            redirect('/?route=admin/notifications');
+        }
+        $admin->resendNotification();
+        break;
+
+    case 'admin/notifications/process':
+        if ($method !== 'POST') {
+            redirect('/?route=admin/notifications');
+        }
+        $admin->processNotificationQueue();
+        break;
+
     case 'admin/ticket':
         $admin->show();
         break;
@@ -132,6 +157,20 @@ switch ($route) {
             redirect('/?route=admin');
         }
         $admin->updateStatus();
+        break;
+
+    case 'admin/assign':
+        if ($method !== 'POST') {
+            redirect('/?route=admin');
+        }
+        $admin->assign();
+        break;
+
+    case 'admin/claim':
+        if ($method !== 'POST') {
+            redirect('/?route=admin');
+        }
+        $admin->claim();
         break;
 
     case 'admin/reply':

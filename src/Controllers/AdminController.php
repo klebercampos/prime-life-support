@@ -7,14 +7,18 @@ namespace App\Controllers;
 use App\Helpers\Auth;
 use App\Helpers\DashboardMetrics;
 use App\Helpers\Mailer;
+use App\Helpers\NotificationService;
+use App\Helpers\TicketNotifier;
 use App\Helpers\Visibility;
 use App\Models\AccessToken;
+use App\Models\AppSetting;
 use App\Models\Organization;
 use App\Models\OrganizationUser;
 use App\Models\Rma;
 use App\Models\Ticket;
 use App\Models\TicketEvent;
 use App\Models\TicketParticipant;
+use App\Models\User;
 use PDO;
 use Throwable;
 
@@ -50,7 +54,8 @@ final class AdminController
         $statusCounts = $ticketModel->countByStatus();
         $newCount = $ticketModel->countNew();
         $statuses = Ticket::STATUSES;
-        $agents = Ticket::AGENTS;
+        $staffUsers = (new User($this->db))->listStaff(true);
+        $agents = $this->agentFilterOptions($staffUsers);
         $distributors = $orgModel->list(Organization::TYPE_DISTRIBUTOR, true);
         $endCustomers = $orgModel->list(Organization::TYPE_END_CUSTOMER, true);
         $status = $filters['status'];
@@ -220,12 +225,14 @@ final class AdminController
             : (new AccessToken($this->db))->listByTicket((int) $ticket['id'], AccessToken::PURPOSE_INVITE);
         $participantRoles = TicketParticipant::ROLES;
         $statuses = Ticket::STATUSES;
-        $agents = Ticket::AGENTS;
+        $staffUsers = $isDistributor ? [] : (new User($this->db))->listStaff(true);
+        $agents = $this->agentFilterOptions($staffUsers);
         $visibilityOptions = Visibility::ALL;
         $flash = flash_get('admin_success');
         $errors = flash_get('errors', []);
         $newCount = $isDistributor ? 0 : $ticketModel->countNew();
         $isDistributorPortal = $isDistributor;
+        $canClaim = !$isDistributor && empty($ticket['assigned_to_user_id']);
 
         $pageTitle = ($ticket['protocol'] ?? 'Ticket') . ' | ' . ($this->config['app']['name'] ?? 'Prime Life Science');
         $currentPath = 'admin';
@@ -234,6 +241,146 @@ final class AdminController
         require dirname(__DIR__, 2) . '/views/layout/header.php';
         require dirname(__DIR__, 2) . '/views/admin/ticket_detail.php';
         require dirname(__DIR__, 2) . '/views/layout/footer.php';
+    }
+
+    public function assign(): void
+    {
+        $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            flash_set('errors', ['client.error.csrf' => true]);
+            redirect('/?route=admin');
+        }
+
+        $id = (int) ($_POST['ticket_id'] ?? 0);
+        $userId = (int) ($_POST['assigned_user_id'] ?? 0);
+        $ticketModel = new Ticket($this->db);
+        $ticket = $id > 0 ? $ticketModel->findById($id) : null;
+        if ($ticket === null) {
+            flash_set('errors', ['admin.error.not_found' => true]);
+            redirect('/?route=admin');
+        }
+
+        $prevUserId = !empty($ticket['assigned_to_user_id']) ? (int) $ticket['assigned_to_user_id'] : null;
+        $assignee = null;
+
+        try {
+            if ($userId <= 0) {
+                $ticketModel->assignToUser($id, null, null);
+                (new TicketEvent($this->db))->record(
+                    $id,
+                    'assignment_cleared',
+                    'Assignee cleared',
+                    'agent',
+                    (string) ($authUser['name'] ?? ''),
+                    Visibility::PRIVATE_INTERNAL,
+                    ['from_user_id' => $prevUserId]
+                );
+            } else {
+                $assignee = (new User($this->db))->findById($userId);
+                if ($assignee === null
+                    || empty($assignee['is_active'])
+                    || !in_array(($assignee['role'] ?? ''), [Auth::ROLE_ADMIN, Auth::ROLE_AGENT], true)
+                ) {
+                    flash_set('errors', ['admin.error.assignee' => true]);
+                    redirect('/?route=admin/ticket&id=' . $id);
+                }
+
+                $ticketModel->assignToUser($id, $userId, (string) $assignee['name']);
+                (new TicketEvent($this->db))->record(
+                    $id,
+                    'assigned',
+                    'Assigned to ' . $assignee['name'],
+                    'agent',
+                    (string) ($authUser['name'] ?? ''),
+                    Visibility::PRIVATE_INTERNAL,
+                    [
+                        'from_user_id' => $prevUserId,
+                        'to_user_id' => $userId,
+                        'to_name' => $assignee['name'],
+                    ]
+                );
+
+                if ($prevUserId !== $userId) {
+                    $fresh = $ticketModel->findById($id) ?? $ticket;
+                    $locale = ($_COOKIE['pls_lang'] ?? 'pt-BR') === 'en-US' ? 'en-US' : 'pt-BR';
+                    $notifier = new TicketNotifier($this->db, $this->config);
+                    $notifier->onTicketAssigned($fresh, $assignee, $locale, false);
+
+                    if ($prevUserId !== null && $prevUserId > 0) {
+                        $previous = (new User($this->db))->findById($prevUserId);
+                        if ($previous !== null) {
+                            $notifier->onResponsibilityTransferred(
+                                $fresh,
+                                $previous,
+                                $assignee,
+                                $locale
+                            );
+                        }
+                    }
+                }
+            }
+            flash_set('admin_success', 'assigned');
+        } catch (Throwable $e) {
+            flash_set('errors', ['admin.error.save' => true]);
+        }
+
+        redirect('/?route=admin/ticket&id=' . $id);
+    }
+
+    public function claim(): void
+    {
+        $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            flash_set('errors', ['client.error.csrf' => true]);
+            redirect('/?route=admin');
+        }
+
+        $id = (int) ($_POST['ticket_id'] ?? 0);
+        $ticketModel = new Ticket($this->db);
+        $ticket = $id > 0 ? $ticketModel->findById($id) : null;
+        if ($ticket === null) {
+            flash_set('errors', ['admin.error.not_found' => true]);
+            redirect('/?route=admin');
+        }
+
+        $userId = (int) ($authUser['id'] ?? 0);
+        $userName = (string) ($authUser['name'] ?? 'Agent');
+        if ($userId <= 0) {
+            flash_set('errors', ['admin.error.save' => true]);
+            redirect('/?route=admin/ticket&id=' . $id);
+        }
+
+        $ok = $ticketModel->claimForUser($id, $userId, $userName);
+        if (!$ok) {
+            flash_set('errors', ['admin.error.claim_taken' => true]);
+            redirect('/?route=admin/ticket&id=' . $id);
+        }
+
+        (new TicketEvent($this->db))->record(
+            $id,
+            'claimed',
+            'Claimed by ' . $userName,
+            'agent',
+            $userName,
+            Visibility::PRIVATE_INTERNAL,
+            ['to_user_id' => $userId]
+        );
+
+        $fresh = $ticketModel->findById($id) ?? $ticket;
+        $locale = ($_COOKIE['pls_lang'] ?? 'pt-BR') === 'en-US' ? 'en-US' : 'pt-BR';
+        (new TicketNotifier($this->db, $this->config))->onTicketAssigned(
+            $fresh,
+            [
+                'id' => $userId,
+                'name' => $userName,
+                'email' => (string) ($authUser['email'] ?? ''),
+            ],
+            $locale,
+            true
+        );
+
+        flash_set('admin_success', 'claimed');
+        redirect('/?route=admin/ticket&id=' . $id);
     }
 
     public function addParticipant(): void
@@ -399,7 +546,6 @@ final class AdminController
 
         $id = (int) ($_POST['ticket_id'] ?? 0);
         $status = trim((string) ($_POST['status'] ?? ''));
-        $assignedTo = trim((string) ($_POST['assigned_to'] ?? ''));
 
         $ticketModel = new Ticket($this->db);
         $ticket = $ticketModel->findById($id);
@@ -416,17 +562,50 @@ final class AdminController
 
         try {
             $prevStatus = (string) ($ticket['status'] ?? '');
+            if ($prevStatus === $status) {
+                flash_set('admin_success', 'status');
+                redirect('/?route=admin/ticket&id=' . $id);
+            }
+
             $ticketModel->updateStatus($id, $status);
-            $ticketModel->assignTo($id, $assignedTo !== '' ? $assignedTo : null);
+
+            if (in_array($status, Ticket::CLOSED_STATUSES, true)) {
+                $ticketModel->markClosed(
+                    $id,
+                    (int) ($authUser['id'] ?? 0),
+                    (string) ($authUser['name'] ?? '')
+                );
+            } elseif (in_array($prevStatus, Ticket::CLOSED_STATUSES, true)) {
+                $ticketModel->clearClosed($id);
+            }
+
             (new TicketEvent($this->db))->record(
                 $id,
                 'status_changed',
                 'Status: ' . $prevStatus . ' → ' . $status,
                 'agent',
-                (string) ($authUser['name'] ?? $assignedTo),
+                (string) ($authUser['name'] ?? ''),
                 Visibility::ALL_PARTICIPANTS,
-                ['from' => $prevStatus, 'to' => $status, 'assigned_to' => $assignedTo]
+                [
+                    'from' => $prevStatus,
+                    'to' => $status,
+                    'closed_at' => in_array($status, Ticket::CLOSED_STATUSES, true) ? date('c') : null,
+                    'closed_by_user_id' => in_array($status, Ticket::CLOSED_STATUSES, true)
+                        ? (int) ($authUser['id'] ?? 0)
+                        : null,
+                ]
             );
+
+            $fresh = $ticketModel->findById($id) ?? $ticket;
+            $locale = ($_COOKIE['pls_lang'] ?? 'pt-BR') === 'en-US' ? 'en-US' : 'pt-BR';
+            (new TicketNotifier($this->db, $this->config))->onStatusChanged(
+                $fresh,
+                $prevStatus,
+                $status,
+                $locale,
+                (string) ($authUser['email'] ?? '')
+            );
+
             flash_set('admin_success', 'status');
         } catch (Throwable $e) {
             flash_set('errors', ['admin.error.save' => true]);
@@ -467,8 +646,8 @@ final class AdminController
             $visibility = Visibility::DISTRIBUTOR;
             $agentName = (string) ($authUser['name'] ?? 'Distributor');
         } else {
-            if ($agentName === '' || !in_array($agentName, Ticket::AGENTS, true)) {
-                $agentName = Ticket::AGENTS[0];
+            if ($agentName === '') {
+                $agentName = (string) ($authUser['name'] ?? Ticket::AGENTS[0]);
             }
             if ($isInternal) {
                 $visibility = Visibility::PRIVATE_INTERNAL;
@@ -483,10 +662,31 @@ final class AdminController
         }
 
         try {
-            $ticketModel->addMessage($id, 'AGENT', $agentName, $message, $isInternal, $visibility);
+            $messageId = $ticketModel->addMessage($id, 'AGENT', $agentName, $message, $isInternal, $visibility);
 
-            if (!$isInternal && !$isDistributor && empty($ticket['assigned_to'])) {
-                $ticketModel->assignTo($id, $agentName);
+            if (
+                !$isInternal
+                && !$isDistributor
+                && empty($ticket['assigned_to_user_id'])
+                && empty($ticket['assigned_to'])
+            ) {
+                $uid = (int) ($authUser['id'] ?? 0);
+                if ($uid > 0) {
+                    $claimed = $ticketModel->claimForUser($id, $uid, (string) ($authUser['name'] ?? $agentName));
+                    if ($claimed) {
+                        (new TicketEvent($this->db))->record(
+                            $id,
+                            'claimed',
+                            'Auto-claimed on first reply by ' . ($authUser['name'] ?? $agentName),
+                            'agent',
+                            (string) ($authUser['name'] ?? $agentName),
+                            Visibility::PRIVATE_INTERNAL,
+                            ['to_user_id' => $uid, 'source' => 'first_reply']
+                        );
+                    }
+                } else {
+                    $ticketModel->assignTo($id, $agentName);
+                }
             }
 
             (new TicketEvent($this->db))->record(
@@ -498,7 +698,15 @@ final class AdminController
                 $visibility
             );
 
-            $this->notifyByVisibility($ticket, $message, $visibility);
+            $locale = ($_COOKIE['pls_lang'] ?? 'pt-BR') === 'en-US' ? 'en-US' : 'pt-BR';
+            (new TicketNotifier($this->db, $this->config))->onNewMessage(
+                $ticket,
+                $message,
+                $visibility,
+                $locale,
+                (string) ($authUser['email'] ?? ''),
+                $messageId
+            );
 
             flash_set('admin_success', $isInternal ? 'note' : 'reply');
         } catch (Throwable $e) {
@@ -540,47 +748,138 @@ final class AdminController
         return false;
     }
 
-    /**
-     * @param array<string, mixed> $ticket
-     */
-    private function notifyByVisibility(array $ticket, string $message, string $visibility): void
+    public function notifications(): void
     {
-        if ($visibility === Visibility::PRIVATE_INTERNAL) {
-            return;
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        $service = new NotificationService($this->db, $this->config);
+        $statusFilter = trim((string) ($_GET['status'] ?? ''));
+        if ($statusFilter !== '' && !in_array($statusFilter, ['pending', 'processing', 'sent', 'failed', 'cancelled'], true)) {
+            $statusFilter = '';
         }
 
-        $mailer = new Mailer(
-            $this->config['mail'] ?? [],
-            (string) $this->config['app']['root_path'],
-            $this->config['company'] ?? []
-        );
-        $locale = ($_COOKIE['pls_lang'] ?? 'pt-BR') === 'en-US' ? 'en-US' : 'pt-BR';
-        $customerEmail = strtolower(trim((string) ($ticket['email'] ?? '')));
+        $settings = $service->settings();
+        $rows = $service->recent($statusFilter !== '' ? $statusFilter : null, 80);
+        $counts = $this->notificationCounts();
+        $newCount = (new Ticket($this->db))->countNew();
+        $flash = flash_get('admin_success');
+        $errors = flash_get('errors', []);
 
-        if (in_array($visibility, [Visibility::ALL_PARTICIPANTS, Visibility::END_CUSTOMER], true)
-            && $customerEmail !== '') {
-            $mailer->sendTicketMessageNotice($ticket, $customerEmail, $message, $locale);
+        $pageTitle = 'Notificações | ' . ($this->config['app']['name'] ?? 'Prime Life Science');
+        $currentPath = 'admin/notifications';
+        $config = $this->config;
+
+        require dirname(__DIR__, 2) . '/views/layout/header.php';
+        require dirname(__DIR__, 2) . '/views/admin/notifications.php';
+        require dirname(__DIR__, 2) . '/views/layout/footer.php';
+    }
+
+    public function saveNotificationSettings(): void
+    {
+        $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN]);
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            flash_set('errors', ['client.error.csrf' => true]);
+            redirect('/?route=admin/notifications');
         }
 
-        // Distributor notices use active invite e-mails for that role
-        if (in_array($visibility, [Visibility::ALL_PARTICIPANTS, Visibility::DISTRIBUTOR], true)) {
-            $invites = (new AccessToken($this->db))->listByTicket((int) $ticket['id'], AccessToken::PURPOSE_INVITE);
-            $sent = [];
-            foreach ($invites as $invite) {
-                if (!empty($invite['revoked_at'])) {
-                    continue;
+        $enabled = !empty($_POST['notifications_enabled']) ? '1' : '0';
+        $homo = !empty($_POST['homologation_mode']) ? '1' : '0';
+        $recipients = trim((string) ($_POST['homologation_recipients'] ?? ''));
+
+        if ($homo === '1') {
+            $parts = preg_split('/[\s,;]+/', $recipients) ?: [];
+            $valid = [];
+            foreach ($parts as $p) {
+                $email = strtolower(trim($p));
+                if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    $valid[] = $email;
                 }
-                if (($invite['viewer_role'] ?? '') !== 'distributor') {
-                    continue;
-                }
-                $to = strtolower(trim((string) ($invite['email'] ?? '')));
-                if ($to === '' || isset($sent[$to])) {
-                    continue;
-                }
-                $mailer->sendTicketMessageNotice($ticket, $to, $message, $locale);
-                $sent[$to] = true;
+            }
+            if ($valid === []) {
+                flash_set('errors', ['admin.notifications.error_homo_recipients' => true]);
+                redirect('/?route=admin/notifications');
+            }
+            $recipients = implode(', ', array_values(array_unique($valid)));
+        }
+
+        (new AppSetting($this->db))->setMany([
+            'notifications.enabled' => $enabled,
+            'notifications.homologation_mode' => $homo,
+            'notifications.homologation_recipients' => $recipients,
+        ], (int) ($authUser['id'] ?? 0));
+
+        flash_set('admin_success', 'settings');
+        redirect('/?route=admin/notifications');
+    }
+
+    public function resendNotification(): void
+    {
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            flash_set('errors', ['client.error.csrf' => true]);
+            redirect('/?route=admin/notifications');
+        }
+
+        $id = (int) ($_POST['outbox_id'] ?? 0);
+        $result = (new NotificationService($this->db, $this->config))->manualResend($id);
+        if (empty($result['ok'])) {
+            flash_set('errors', ['admin.notifications.error_resend' => true]);
+        } else {
+            flash_set('admin_success', 'resend');
+        }
+        redirect('/?route=admin/notifications');
+    }
+
+    public function processNotificationQueue(): void
+    {
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            flash_set('errors', ['client.error.csrf' => true]);
+            redirect('/?route=admin/notifications');
+        }
+
+        (new NotificationService($this->db, $this->config))->processPending(50);
+        flash_set('admin_success', 'processed');
+        redirect('/?route=admin/notifications');
+    }
+
+    /**
+     * @return array{pending: int, failed: int, sent: int}
+     */
+    private function notificationCounts(): array
+    {
+        try {
+            $pending = (int) $this->db->query(
+                "SELECT COUNT(*) FROM notification_outbox WHERE status = 'pending'"
+            )->fetchColumn();
+            $failed = (int) $this->db->query(
+                "SELECT COUNT(*) FROM notification_outbox WHERE status = 'failed'"
+            )->fetchColumn();
+            $sent = (int) $this->db->query(
+                "SELECT COUNT(*) FROM notification_outbox WHERE status = 'sent'"
+            )->fetchColumn();
+            return ['pending' => $pending, 'failed' => $failed, 'sent' => $sent];
+        } catch (Throwable $e) {
+            return ['pending' => 0, 'failed' => 0, 'sent' => 0];
+        }
+    }
+
+    /**
+     * @param list<array<string, mixed>> $staffUsers
+     * @return list<string>
+     */
+    private function agentFilterOptions(array $staffUsers): array
+    {
+        $names = [];
+        foreach ($staffUsers as $u) {
+            $n = trim((string) ($u['name'] ?? ''));
+            if ($n !== '') {
+                $names[$n] = $n;
             }
         }
+        foreach (Ticket::AGENTS as $legacy) {
+            $names[$legacy] = $legacy;
+        }
+        return array_values($names);
     }
 
     /**

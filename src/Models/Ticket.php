@@ -12,7 +12,13 @@ final class Ticket
     public const STATUSES = [
         'Aberto',
         'Em Análise',
+        'Aguardando Informações',
         'Aguardando Envio RMA',
+        'Concluído',
+        'Cancelado',
+    ];
+
+    public const CLOSED_STATUSES = [
         'Concluído',
         'Cancelado',
     ];
@@ -341,6 +347,93 @@ final class Ticket
             'assigned_to' => ($agent !== null && $agent !== '') ? $agent : null,
             'id' => $ticketId,
         ]);
+    }
+
+    /**
+     * Admin/agent assignment by user id. Clears assignee when $userId is null.
+     * Keeps legacy assigned_to name in sync for filters/UI.
+     */
+    public function assignToUser(int $ticketId, ?int $userId, ?string $userName = null): bool
+    {
+        if ($userId === null || $userId <= 0) {
+            $stmt = $this->db->prepare(
+                'UPDATE tickets SET
+                    assigned_to_user_id = NULL,
+                    assigned_to = NULL,
+                    assigned_at = NULL,
+                    updated_at = CURRENT_TIMESTAMP
+                 WHERE id = :id'
+            );
+            return $stmt->execute(['id' => $ticketId]);
+        }
+
+        $stmt = $this->db->prepare(
+            'UPDATE tickets SET
+                assigned_to_user_id = :uid,
+                assigned_to = :name,
+                assigned_at = NOW(),
+                updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id'
+        );
+
+        return $stmt->execute([
+            'uid' => $userId,
+            'name' => ($userName !== null && $userName !== '') ? $userName : null,
+            'id' => $ticketId,
+        ]);
+    }
+
+    /**
+     * Atomic claim: succeeds only if ticket has no assignee user.
+     */
+    public function claimForUser(int $ticketId, int $userId, string $userName): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE tickets SET
+                assigned_to_user_id = :uid,
+                assigned_to = :name,
+                assigned_at = NOW(),
+                updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id
+               AND assigned_to_user_id IS NULL'
+        );
+        $stmt->execute([
+            'uid' => $userId,
+            'name' => $userName,
+            'id' => $ticketId,
+        ]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    public function markClosed(int $ticketId, ?int $userId, ?string $userName): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE tickets SET
+                closed_at = NOW(),
+                closed_by_user_id = :uid,
+                closed_by_name = :name,
+                updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id'
+        );
+        return $stmt->execute([
+            'uid' => ($userId !== null && $userId > 0) ? $userId : null,
+            'name' => ($userName !== null && $userName !== '') ? $userName : null,
+            'id' => $ticketId,
+        ]);
+    }
+
+    public function clearClosed(int $ticketId): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE tickets SET
+                closed_at = NULL,
+                closed_by_user_id = NULL,
+                closed_by_name = NULL,
+                updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id'
+        );
+        return $stmt->execute(['id' => $ticketId]);
     }
 
     /**

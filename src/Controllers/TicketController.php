@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Helpers\FileStorage;
 use App\Helpers\Mailer;
+use App\Helpers\TicketNotifier;
 use App\Helpers\TicketOrganizationSync;
 use App\Helpers\Visibility;
 use App\Models\AccessToken;
@@ -181,39 +182,41 @@ final class TicketController
             redirect('/?route=ticket/create');
         }
 
-        $ticket = $ticketModel->findById($ticketId);
-        $mailer = $this->mailer();
-        $locale = $this->detectLocale();
-        $baseUrl = rtrim((string) ($this->config['app']['url'] ?? ''), '/');
-        if ($baseUrl === '') {
-            $baseUrl = $this->requestBaseUrl();
-        }
-
-        $mailResult = $mailer->sendTicketConfirmation($ticket ?? [
+        $ticket = $ticketModel->findById($ticketId) ?? [
+            'id' => $ticketId,
             'protocol' => $protocol,
             'company_name' => $data['company_name'],
             'contact_person' => $data['contact_person'],
             'email' => $data['email'],
             'product_name' => $data['product_name'],
+            'issue_description' => $data['issue_description'],
             'status' => 'Aberto',
-        ], $locale);
+            'opened_by_channel' => $data['opened_by_channel'],
+            'created_at' => date('Y-m-d H:i:s'),
+        ];
 
-        if (is_string($customerInvitePlain) && $customerInvitePlain !== '') {
-            $accessUrl = $baseUrl . '/?route=ticket/track&token=' . urlencode($customerInvitePlain);
-            $mailer->sendTicketInvite(
-                $ticket ?? ['protocol' => $protocol, 'contact_person' => $data['contact_person']],
-                $data['email'],
-                $accessUrl,
-                'end_customer',
-                $locale
-            );
+        $locale = $this->detectLocale();
+        $notifyResult = (new TicketNotifier($this->db, $this->config))->onTicketOpened(
+            $ticket,
+            is_string($customerInvitePlain) ? $customerInvitePlain : null,
+            $locale
+        );
+
+        $mailMode = 'queued';
+        if (!empty($notifyResult['confirmation']['processed'])) {
+            $mailMode = 'queued_sent';
+        } elseif (($notifyResult['confirmation']['ok'] ?? false) === true) {
+            $mailMode = 'queued';
+        } elseif (($this->config['mail']['host'] ?? '') === '') {
+            $mailMode = 'local_log';
         }
 
         flash_set('success_ticket', [
             'protocol' => $protocol,
             'email' => $data['email'],
-            'mail_mode' => $mailResult['mode'] ?? 'local_log',
+            'mail_mode' => $mailMode,
             'access_token' => $customerInvitePlain,
+            'internal_notified' => (int) ($notifyResult['internal_count'] ?? 0),
         ]);
 
         redirect('/?route=ticket/receipt&protocol=' . urlencode($protocol));
@@ -352,6 +355,7 @@ final class TicketController
         $ticket = null;
         $viewer = 'end_customer';
         $redirectQs = '';
+        $tokenRow = null;
 
         if ($token !== '') {
             $tokenRow = $tokenModel->findValid($token);
@@ -399,9 +403,11 @@ final class TicketController
             $visibility = Visibility::ALL_PARTICIPANTS;
         }
 
+        $messageId = 0;
+        $attachmentIds = [];
         try {
             $this->db->beginTransaction();
-            $ticketModel->addMessage(
+            $messageId = $ticketModel->addMessage(
                 (int) $ticket['id'],
                 'CLIENT',
                 (string) ($ticket['contact_person'] ?: 'Participant'),
@@ -409,7 +415,7 @@ final class TicketController
                 false,
                 $visibility
             );
-            $this->storeAttachments($ticketModel, (int) $ticket['id'], $files, $visibility);
+            $attachmentIds = $this->storeAttachments($ticketModel, (int) $ticket['id'], $files, $visibility);
             $eventModel->record(
                 (int) $ticket['id'],
                 'message',
@@ -427,6 +433,29 @@ final class TicketController
             }
             flash_set('errors', ['client.error.save' => true]);
             redirect('/?route=ticket/track&' . $redirectQs);
+        }
+
+        $locale = $this->detectLocale();
+        $actorEmail = strtolower(trim((string) ($ticket['email'] ?? '')));
+        if (is_array($tokenRow) && !empty($tokenRow['email'])) {
+            $actorEmail = strtolower(trim((string) $tokenRow['email']));
+        } elseif ($email !== '') {
+            $actorEmail = strtolower(trim($email));
+        }
+
+        $notifier = new TicketNotifier($this->db, $this->config);
+        $fresh = $ticketModel->findById((int) $ticket['id']) ?? $ticket;
+        $notifier->onNewMessage($fresh, $message, $visibility, $locale, $actorEmail, $messageId);
+
+        foreach ($attachmentIds as $att) {
+            $notifier->onAttachmentAdded(
+                $fresh,
+                (string) ($att['file_name'] ?? 'file'),
+                (string) ($att['visibility'] ?? $visibility),
+                $locale,
+                $actorEmail,
+                (int) ($att['id'] ?? 0)
+            );
         }
 
         flash_set('track_success', true);
@@ -576,19 +605,21 @@ final class TicketController
 
     /**
      * @param list<array{name: string, type: string, tmp_name: string, error: int, size: int}> $files
+     * @return list<array{id: int, file_name: string, visibility: string}>
      */
     private function storeAttachments(
         Ticket $ticketModel,
         int $ticketId,
         array $files,
         string $visibility = Visibility::ALL_PARTICIPANTS
-    ): void {
+    ): array {
         if ($files === []) {
-            return;
+            return [];
         }
 
         $storage = new FileStorage((string) $this->config['app']['root_path']);
         $eventModel = new TicketEvent($this->db);
+        $saved = [];
 
         foreach ($files as $file) {
             $isUploaded = is_uploaded_file($file['tmp_name']);
@@ -597,7 +628,7 @@ final class TicketController
             $finfo = new \finfo(FILEINFO_MIME_TYPE);
             $mime = $finfo->file($abs) ?: $file['type'];
 
-            $ticketModel->addAttachment(
+            $attachmentId = $ticketModel->addAttachment(
                 $ticketId,
                 $file['name'],
                 'private/' . $key,
@@ -614,7 +645,14 @@ final class TicketController
                 null,
                 $visibility
             );
+            $saved[] = [
+                'id' => $attachmentId,
+                'file_name' => $file['name'],
+                'visibility' => $visibility,
+            ];
         }
+
+        return $saved;
     }
 
     private function mailer(): Mailer

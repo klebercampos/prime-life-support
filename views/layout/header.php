@@ -75,6 +75,7 @@ $navCurrent = static function (bool $active): string {
                     <a href="/?route=admin" class="<?= $navCurrent($currentPath === 'admin' || str_starts_with((string) $currentPath, 'admin/ticket')) ?>" data-i18n="nav.admin">Painel Prime Life</a>
                     <a href="/?route=admin/equipment" class="<?= $navCurrent($currentPath === 'admin/equipment') ?>" data-i18n="admin.equipment">Equipamento</a>
                     <a href="/?route=admin/organizations" class="<?= $navCurrent(str_starts_with((string) $currentPath, 'admin/organizations')) ?>" data-i18n="nav.organizations">Organizações</a>
+                    <a href="/?route=admin/notifications" class="<?= $navCurrent($currentPath === 'admin/notifications') ?>" data-i18n="nav.notifications">Notificações</a>
                     <?php if (($authUser['role'] ?? '') === 'admin'): ?>
                         <a href="/?route=admin/users" class="<?= $navCurrent($currentPath === 'admin/users') ?>" data-i18n="nav.users">Usuários</a>
                     <?php endif; ?>

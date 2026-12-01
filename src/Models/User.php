@@ -39,6 +39,23 @@ final class User
         return $this->db->query('SELECT id, name, email, role, is_active, last_login_at, created_at FROM users ORDER BY name ASC')->fetchAll();
     }
 
+    /**
+     * Internal staff eligible to receive/own tickets (admin + agent).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listStaff(bool $activeOnly = true): array
+    {
+        $sql = "SELECT id, name, email, role, is_active, last_login_at, created_at
+                FROM users
+                WHERE role IN ('admin', 'agent')";
+        if ($activeOnly) {
+            $sql .= ' AND is_active = 1';
+        }
+        $sql .= ' ORDER BY name ASC';
+        return $this->db->query($sql)->fetchAll();
+    }
+
     public function create(string $name, string $email, string $password, string $role = 'agent', bool $active = true): int
     {
         if (!in_array($role, self::ROLES, true)) {

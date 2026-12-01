@@ -97,6 +97,22 @@ return [
         'encryption' => env('MAIL_ENCRYPTION', 'tls'),
         'from_address' => env('MAIL_FROM_ADDRESS', 'support@primelifescience.com'),
         'from_name' => env('MAIL_FROM_NAME', 'Prime Life Science Support'),
+        'reply_to' => env('MAIL_REPLY_TO', env('MAIL_FROM_ADDRESS', 'support@primelifescience.com')),
+        'timeout' => (int) env('MAIL_TIMEOUT', 20),
+        // When SMTP fails: keep a copy in storage/mail_log and optionally count as success.
+        'accept_log_fallback_as_success' => (bool) env('MAIL_ACCEPT_LOG_FALLBACK', false),
+        'allow_mail_fallback' => (bool) env('MAIL_ALLOW_PHP_MAIL', false),
+        'force_local_log' => (bool) env('MAIL_FORCE_LOCAL_LOG', false),
+    ],
+    'notifications' => [
+        'enabled' => (bool) env('NOTIFICATIONS_ENABLED', true),
+        'max_attempts' => (int) env('NOTIFICATIONS_MAX_ATTEMPTS', 5),
+        'batch_size' => (int) env('NOTIFICATIONS_BATCH_SIZE', 25),
+        // Process the enqueued item immediately in-request (still non-blocking for DB commit callers).
+        'process_after_enqueue' => (bool) env('NOTIFICATIONS_PROCESS_AFTER_ENQUEUE', true),
+        // Homologation (UI in etapa 5; env-driven core ready now).
+        'homologation_mode' => (bool) env('MAIL_HOMOLOGATION_MODE', false),
+        'homologation_recipients' => env('MAIL_HOMOLOGATION_RECIPIENTS', ''),
     ],
     'company' => [
         'name' => env('COMPANY_NAME', 'Prime Life Science Corp.'),

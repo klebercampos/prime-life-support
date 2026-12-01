@@ -6,6 +6,8 @@ declare(strict_types=1);
 /** @var list<array<string, mixed>> $attachments */
 /** @var list<string> $statuses */
 /** @var list<string> $agents */
+/** @var list<array<string, mixed>> $staffUsers */
+/** @var bool $canClaim */
 /** @var int $newCount */
 /** @var list<array<string, mixed>> $rmaRecords */
 /** @var list<array<string, mixed>> $participants */
@@ -30,6 +32,8 @@ $participantRoles = $participantRoles ?? \App\Models\TicketParticipant::ROLES;
 $visibilityOptions = $visibilityOptions ?? \App\Helpers\Visibility::ALL;
 $statuses = $statuses ?? \App\Models\Ticket::STATUSES;
 $agents = $agents ?? \App\Models\Ticket::AGENTS;
+$staffUsers = $staffUsers ?? [];
+$canClaim = !empty($canClaim);
 $newCount = $newCount ?? 0;
 $errors = $errors ?? [];
 $isDistributorPortal = !empty($isDistributorPortal);
@@ -37,6 +41,8 @@ $successKey = match ($flash ?? null) {
     'status' => 'admin.success.status',
     'reply' => 'admin.success.reply',
     'note' => 'admin.success.note',
+    'assigned' => 'admin.success.assigned',
+    'claimed' => 'admin.success.claimed',
     'participant', 'participant_removed' => 'org.success.participant',
     'invite' => 'admin.success.invite',
     'invite_revoked' => 'admin.success.invite_revoked',
@@ -312,17 +318,46 @@ $successKey = match ($flash ?? null) {
                             <?php endforeach; ?>
                         </select>
                     </label>
+                    <button type="submit" class="btn btn-primary" data-i18n="common.save">Salvar</button>
+                </form>
+
+                <form method="post" action="/?route=admin/assign" class="card space-y-4 p-5">
+                    <h2 class="text-base font-medium text-slate-900" data-i18n="admin.assign_ticket">Atribuir responsável</h2>
+                    <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                    <input type="hidden" name="ticket_id" value="<?= (int) $ticket['id'] ?>">
                     <label class="block">
                         <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="admin.assigned_to">Atendente responsável</span>
-                        <select name="assigned_to" class="form-input">
-                            <option value="">—</option>
-                            <?php foreach ($agents as $agent): ?>
-                                <option value="<?= e($agent) ?>" <?= ($ticket['assigned_to'] ?? '') === $agent ? 'selected' : '' ?>><?= e($agent) ?></option>
+                        <select name="assigned_user_id" class="form-input">
+                            <option value="0">—</option>
+                            <?php foreach ($staffUsers as $staff): ?>
+                                <option value="<?= (int) $staff['id'] ?>"
+                                    <?= (int) ($ticket['assigned_to_user_id'] ?? 0) === (int) $staff['id'] ? 'selected' : '' ?>>
+                                    <?= e((string) $staff['name']) ?> (<?= e((string) $staff['email']) ?>)
+                                </option>
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <button type="submit" class="btn btn-primary" data-i18n="common.save">Salvar</button>
+                    <?php if (!empty($ticket['assigned_at'])): ?>
+                        <p class="text-xs text-slate-500">
+                            <span data-i18n="admin.assigned_at">Atribuído em</span>:
+                            <?= e((string) $ticket['assigned_at']) ?>
+                        </p>
+                    <?php endif; ?>
+                    <button type="submit" class="btn btn-primary" data-i18n="admin.save_assignment">Salvar atribuição</button>
                 </form>
+
+                <?php if ($canClaim): ?>
+                    <form method="post" action="/?route=admin/claim" class="card space-y-3 p-5"
+                          onsubmit="return confirm('Assumir este chamado?');">
+                        <h2 class="text-base font-medium text-slate-900" data-i18n="admin.claim_ticket">Assumir chamado</h2>
+                        <p class="text-sm text-slate-600" data-i18n="admin.claim_help">
+                            Este chamado está sem responsável. Você pode assumi-lo agora.
+                        </p>
+                        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                        <input type="hidden" name="ticket_id" value="<?= (int) $ticket['id'] ?>">
+                        <button type="submit" class="btn btn-accent" data-i18n="admin.claim_now">Assumir agora</button>
+                    </form>
+                <?php endif; ?>
             <?php endif; ?>
 
             <form method="post" action="/?route=admin/reply" class="card space-y-4 p-5">

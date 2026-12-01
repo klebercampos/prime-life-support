@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Helpers;
 
 /**
- * Simple mailer with SMTP when configured, otherwise local log fallback.
+ * Mail transport: real SMTP when configured, PHP mail() fallback, else local log.
  */
 final class Mailer
 {
@@ -24,33 +24,51 @@ final class Mailer
         $fromAddress = (string) ($this->mailConfig['from_address'] ?? 'support@primelifescience.com');
         $fromName = (string) ($this->mailConfig['from_name'] ?? 'Prime Life Science Support');
         $host = trim((string) ($this->mailConfig['host'] ?? ''));
+        $forceLog = !empty($this->mailConfig['force_local_log']);
 
         if ($bodyText === '') {
             $bodyText = trim(strip_tags(str_replace(['<br>', '<br/>', '<br />'], "\n", $bodyHtml)));
         }
 
-        if ($host === '') {
+        if ($forceLog || $host === '') {
             return $this->logLocally($to, $subject, $bodyHtml, $bodyText, $fromAddress, $fromName);
         }
 
-        // Lightweight SMTP via PHP mail() when host is set but no full SMTP library.
-        // Prefer local log if mail() fails.
-        $headers = [
-            'MIME-Version: 1.0',
-            'Content-type: text/html; charset=UTF-8',
-            'From: ' . $this->encodeAddress($fromName, $fromAddress),
-            'Reply-To: ' . $fromAddress,
-            'X-Mailer: Prime-Life-Support',
-        ];
+        $smtp = new SmtpTransport();
+        $smtpResult = $smtp->send($this->mailConfig, $to, $subject, $bodyHtml, $bodyText);
+        if (!empty($smtpResult['ok'])) {
+            return $smtpResult;
+        }
 
-        $ok = @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $bodyHtml, implode("\r\n", $headers));
-        if ($ok) {
-            return ['ok' => true, 'mode' => 'mail'];
+        // Optional legacy PHP mail() fallback (rarely useful on Windows/Laragon).
+        if (!empty($this->mailConfig['allow_mail_fallback'])) {
+            $headers = [
+                'MIME-Version: 1.0',
+                'Content-type: text/html; charset=UTF-8',
+                'From: ' . $this->encodeAddress($fromName, $fromAddress),
+                'Reply-To: ' . trim((string) ($this->mailConfig['reply_to'] ?? $fromAddress)),
+                'X-Mailer: Prime-Life-Support',
+            ];
+            $ok = @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $bodyHtml, implode("\r\n", $headers));
+            if ($ok) {
+                return ['ok' => true, 'mode' => 'mail'];
+            }
         }
 
         $fallback = $this->logLocally($to, $subject, $bodyHtml, $bodyText, $fromAddress, $fromName);
         $fallback['mode'] = 'log_fallback';
-        $fallback['error'] = 'mail() failed; stored in local log';
+        $fallback['error'] = (string) ($smtpResult['error'] ?? 'smtp_failed');
+        // For queue semantics: treat pure log_fallback after SMTP failure as failure
+        // unless explicitly configured to accept local log as success.
+        if (empty($this->mailConfig['accept_log_fallback_as_success'])) {
+            return [
+                'ok' => false,
+                'mode' => 'log_fallback',
+                'path' => $fallback['path'] ?? null,
+                'error' => $fallback['error'],
+            ];
+        }
+
         return $fallback;
     }
 
@@ -86,7 +104,7 @@ final class Mailer
         } else {
             $subject = "Chamado aberto — {$protocol}";
             $bodyHtml = $this->buildHtml(
-                'Confirmação de chamado',
+                'Confirmação de abertura de chamado',
                 [
                     "Olá {$contact},",
                     'Seu chamado de suporte foi registrado com sucesso.',
@@ -190,23 +208,48 @@ final class Mailer
     }
 
     /**
+     * Shared HTML shell for templates (expanded in later etapas).
+     *
      * @param list<string> $lines
      */
-    private function buildHtml(string $title, array $lines): string
+    public function buildHtml(string $title, array $lines): string
     {
         $companyName = htmlspecialchars((string) ($this->company['name'] ?? 'Prime Life Science Corp.'), ENT_QUOTES, 'UTF-8');
+        $supportEmail = htmlspecialchars(
+            (string) ($this->mailConfig['from_address'] ?? 'support@primelifescience.com'),
+            ENT_QUOTES,
+            'UTF-8'
+        );
+        $website = htmlspecialchars((string) ($this->company['website'] ?? 'www.primelifescience.com'), ENT_QUOTES, 'UTF-8');
         $parts = [];
         foreach ($lines as $line) {
-            $parts[] = '<p style="margin:0 0 12px;font-size:15px;line-height:1.5;color:#0f172a;">' . $line . '</p>';
+            if ($line === '') {
+                continue;
+            }
+            $parts[] = '<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#292929;">' . $line . '</p>';
         }
 
-        return '<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;background:#f8fafc;padding:24px;">'
-            . '<div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;padding:24px;">'
-            . '<h1 style="margin:0 0 16px;font-size:18px;color:#0f172a;">' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</h1>'
+        // Brand palette: navy #204289 · blue #2B6CF5 · magenta #BD0997 · soft #F4F7FD
+        return '<!DOCTYPE html><html lang="pt-BR"><body style="margin:0;padding:0;background:#f4f7fd;font-family:\'Segoe UI\',Arial,sans-serif;">'
+            . '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f7fd;padding:28px 12px;">'
+            . '<tr><td align="center">'
+            . '<table role="presentation" width="560" cellspacing="0" cellpadding="0" style="max-width:560px;width:100%;background:#ffffff;border:1px solid #d7e1f2;border-radius:12px;overflow:hidden;">'
+            . '<tr><td style="background:linear-gradient(90deg,#204289 0%,#2b6cf5 70%,#bd0997 100%);padding:18px 24px;">'
+            . '<div style="font-size:16px;font-weight:700;letter-spacing:-0.02em;color:#ffffff;">Prime Life Science</div>'
+            . '<div style="font-size:12px;color:rgba(255,255,255,0.85);margin-top:4px;">Support &amp; RMA Portal</div>'
+            . '</td></tr>'
+            . '<tr><td style="padding:24px;">'
+            . '<h1 style="margin:0 0 16px;font-size:18px;line-height:1.3;color:#204289;font-weight:700;">'
+            . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</h1>'
             . implode('', $parts)
-            . '<hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;">'
-            . '<p style="margin:0;font-size:12px;color:#64748b;">' . $companyName . ' — support@primelifescience.com</p>'
-            . '</div></body></html>';
+            . '</td></tr>'
+            . '<tr><td style="padding:16px 24px;background:#f4f7fd;border-top:1px solid #d7e1f2;">'
+            . '<p style="margin:0;font-size:12px;line-height:1.5;color:#73748c;">'
+            . $companyName . '<br>'
+            . '<a href="mailto:' . $supportEmail . '" style="color:#2b6cf5;text-decoration:none;">' . $supportEmail . '</a>'
+            . ' · <a href="https://' . $website . '" style="color:#2b6cf5;text-decoration:none;">' . $website . '</a>'
+            . '</p></td></tr>'
+            . '</table></td></tr></table></body></html>';
     }
 
     /**
