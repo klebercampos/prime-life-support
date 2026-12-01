@@ -145,19 +145,33 @@ final class Ticket
     }
 
     /**
-     * List tickets with optional status filter and search
-     * (protocol, company, contact, email, serial number).
+     * List tickets with optional status filter, search and advanced filters.
      *
+     * Search matches: protocol, company, contact, email, serial, product, RMA number.
+     *
+     * @param array{
+     *   distributor_organization_id?: int|null,
+     *   end_customer_organization_id?: int|null,
+     *   assigned_to?: string|null,
+     *   stale_days?: int|null,
+     *   queue?: string|null,
+     *   rma_number?: string|null
+     * } $filters
      * @return list<array<string, mixed>>
      */
-    public function listFiltered(?string $status = null, ?string $search = null): array
+    public function listFiltered(?string $status = null, ?string $search = null, array $filters = []): array
     {
-        $sql = 'SELECT t.*,
+        $sql = 'SELECT DISTINCT t.*,
                        c.company_name, c.contact_person, c.email, c.phone,
-                       p.product_name, p.brand, p.model, p.serial_number, p.purchase_origin
+                       p.product_name, p.brand, p.model, p.serial_number, p.purchase_origin,
+                       od.name AS distributor_name,
+                       oc.name AS end_customer_org_name
                 FROM tickets t
                 INNER JOIN customers c ON c.id = t.customer_id
                 INNER JOIN products p ON p.id = t.product_id
+                LEFT JOIN organizations od ON od.id = t.distributor_organization_id
+                LEFT JOIN organizations oc ON oc.id = t.end_customer_organization_id
+                LEFT JOIN rma_records r ON r.ticket_id = t.id
                 WHERE 1=1';
         $params = [];
 
@@ -168,7 +182,6 @@ final class Ticket
 
         if ($search !== null && trim($search) !== '') {
             $like = '%' . trim($search) . '%';
-            // PDO native prepares require unique placeholders per occurrence.
             $sql .= ' AND (
                 t.protocol LIKE :q1
                 OR c.company_name LIKE :q2
@@ -176,6 +189,7 @@ final class Ticket
                 OR c.email LIKE :q4
                 OR p.serial_number LIKE :q5
                 OR p.product_name LIKE :q6
+                OR r.rma_number LIKE :q7
             )';
             $params['q1'] = $like;
             $params['q2'] = $like;
@@ -183,6 +197,52 @@ final class Ticket
             $params['q4'] = $like;
             $params['q5'] = $like;
             $params['q6'] = $like;
+            $params['q7'] = $like;
+        }
+
+        $distId = (int) ($filters['distributor_organization_id'] ?? 0);
+        if ($distId > 0) {
+            $sql .= ' AND t.distributor_organization_id = :dist_id';
+            $params['dist_id'] = $distId;
+        }
+
+        $custId = (int) ($filters['end_customer_organization_id'] ?? 0);
+        if ($custId > 0) {
+            $sql .= ' AND t.end_customer_organization_id = :cust_id';
+            $params['cust_id'] = $custId;
+        }
+
+        $assigned = trim((string) ($filters['assigned_to'] ?? ''));
+        if ($assigned !== '' && $assigned !== 'all') {
+            if ($assigned === '__unassigned__') {
+                $sql .= ' AND (t.assigned_to IS NULL OR t.assigned_to = \'\')';
+            } else {
+                $sql .= ' AND t.assigned_to = :assigned_to';
+                $params['assigned_to'] = $assigned;
+            }
+        }
+
+        $rmaNumber = trim((string) ($filters['rma_number'] ?? ''));
+        if ($rmaNumber !== '') {
+            $sql .= ' AND r.rma_number LIKE :rma_number';
+            $params['rma_number'] = '%' . $rmaNumber . '%';
+        }
+
+        $queue = (string) ($filters['queue'] ?? '');
+        if ($queue === 'rma') {
+            $sql .= ' AND (t.status = \'Aguardando Envio RMA\' OR r.id IS NOT NULL)';
+        } elseif ($queue === 'new') {
+            $sql .= ' AND t.is_notified = 0';
+        } elseif ($queue === 'stale') {
+            $days = max(1, (int) ($filters['stale_days'] ?? 7));
+            $sql .= ' AND t.status NOT IN (\'Concluído\', \'Cancelado\')
+                      AND t.updated_at < (NOW() - INTERVAL ' . $days . ' DAY)';
+        }
+
+        $staleDays = (int) ($filters['stale_days'] ?? 0);
+        if ($staleDays > 0 && $queue !== 'stale') {
+            $sql .= ' AND t.status NOT IN (\'Concluído\', \'Cancelado\')
+                      AND t.updated_at < (NOW() - INTERVAL ' . $staleDays . ' DAY)';
         }
 
         $sql .= ' ORDER BY t.is_notified ASC, t.updated_at DESC, t.id DESC';
@@ -193,10 +253,69 @@ final class Ticket
         return $stmt->fetchAll();
     }
 
+    /**
+     * @return array<string, int> status => count
+     */
+    public function countByStatus(): array
+    {
+        $rows = $this->db->query(
+            'SELECT status, COUNT(*) AS total FROM tickets GROUP BY status'
+        )->fetchAll();
+        $out = [];
+        foreach (self::STATUSES as $st) {
+            $out[$st] = 0;
+        }
+        foreach ($rows as $row) {
+            $out[(string) $row['status']] = (int) $row['total'];
+        }
+        return $out;
+    }
+
     public function countNew(): int
     {
         $stmt = $this->db->query('SELECT COUNT(*) FROM tickets WHERE is_notified = 0');
         return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Tickets + RMAs for a given equipment serial number.
+     *
+     * @return array{serial: string, tickets: list<array<string, mixed>>, rmas: list<array<string, mixed>>}
+     */
+    public function historyBySerial(string $serial): array
+    {
+        $serial = trim($serial);
+        $stmt = $this->db->prepare(
+            'SELECT t.*, c.company_name, c.contact_person, c.email,
+                    p.product_name, p.brand, p.model, p.serial_number, p.item_number
+             FROM tickets t
+             INNER JOIN customers c ON c.id = t.customer_id
+             INNER JOIN products p ON p.id = t.product_id
+             WHERE p.serial_number = :serial
+             ORDER BY t.created_at DESC, t.id DESC'
+        );
+        $stmt->execute(['serial' => $serial]);
+        $tickets = $stmt->fetchAll();
+
+        $rmaStmt = $this->db->prepare(
+            'SELECT r.*, t.protocol, p.serial_number
+             FROM rma_records r
+             INNER JOIN tickets t ON t.id = r.ticket_id
+             INNER JOIN products p ON p.id = t.product_id
+             WHERE p.serial_number = :serial
+                OR EXISTS (
+                    SELECT 1 FROM rma_items ri
+                    WHERE ri.rma_id = r.id AND ri.serial_number = :serial2
+                )
+             ORDER BY r.date_issued DESC, r.id DESC'
+        );
+        $rmaStmt->execute(['serial' => $serial, 'serial2' => $serial]);
+
+        return [
+            'serial' => $serial,
+            'tickets' => $tickets,
+            'rmas' => $rmaStmt->fetchAll(),
+        ];
     }
 
     public function updateStatus(int $ticketId, string $status): bool

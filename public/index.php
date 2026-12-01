@@ -115,6 +115,14 @@ switch ($route) {
         $admin->dashboard();
         break;
 
+    case 'admin/equipment':
+        $admin->equipment();
+        break;
+
+    case 'admin/export':
+        $admin->export();
+        break;
+
     case 'admin/ticket':
         $admin->show();
         break;
@@ -235,6 +243,20 @@ switch ($route) {
 
     case 'rma/print':
         $rma->print();
+        break;
+
+    case 'rma/lifecycle':
+        if ($method !== 'POST') {
+            redirect('/?route=admin');
+        }
+        $rma->updateLifecycle();
+        break;
+
+    case 'rma/revise':
+        if ($method !== 'POST') {
+            redirect('/?route=admin');
+        }
+        $rma->revise();
         break;
 
     case 'file/download':

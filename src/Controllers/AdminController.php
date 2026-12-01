@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Helpers\Auth;
+use App\Helpers\DashboardMetrics;
 use App\Helpers\Mailer;
 use App\Helpers\Visibility;
 use App\Models\AccessToken;
@@ -36,19 +37,30 @@ final class AdminController
         }
 
         $ticketModel = new Ticket($this->db);
-        $status = trim((string) ($_GET['status'] ?? 'all'));
-        $search = trim((string) ($_GET['q'] ?? ''));
-
-        if ($status !== 'all' && !in_array($status, Ticket::STATUSES, true)) {
-            $status = 'all';
-        }
+        $orgModel = new Organization($this->db);
+        $filters = $this->parseDashboardFilters($_GET);
 
         $tickets = $ticketModel->listFiltered(
-            $status === 'all' ? null : $status,
-            $search !== '' ? $search : null
+            $filters['status'] === 'all' ? null : $filters['status'],
+            $filters['search'] !== '' ? $filters['search'] : null,
+            $filters['advanced']
         );
+
+        $metrics = (new DashboardMetrics($this->db))->summary($filters['stale_days']);
+        $statusCounts = $ticketModel->countByStatus();
         $newCount = $ticketModel->countNew();
         $statuses = Ticket::STATUSES;
+        $agents = Ticket::AGENTS;
+        $distributors = $orgModel->list(Organization::TYPE_DISTRIBUTOR, true);
+        $endCustomers = $orgModel->list(Organization::TYPE_END_CUSTOMER, true);
+        $status = $filters['status'];
+        $search = $filters['search'];
+        $queue = $filters['queue'];
+        $distributorId = $filters['distributor_organization_id'];
+        $customerOrgId = $filters['end_customer_organization_id'];
+        $assignedTo = $filters['assigned_to'];
+        $rmaNumber = $filters['rma_number'];
+        $staleDays = $filters['stale_days'];
         $flash = flash_get('admin_success');
         $errors = flash_get('errors', []);
 
@@ -59,6 +71,75 @@ final class AdminController
         require dirname(__DIR__, 2) . '/views/layout/header.php';
         require dirname(__DIR__, 2) . '/views/admin/dashboard.php';
         require dirname(__DIR__, 2) . '/views/layout/footer.php';
+    }
+
+    public function equipment(): void
+    {
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        $serial = trim((string) ($_GET['serial'] ?? ''));
+        $history = [
+            'serial' => $serial,
+            'tickets' => [],
+            'rmas' => [],
+        ];
+        if ($serial !== '') {
+            $history = (new Ticket($this->db))->historyBySerial($serial);
+        }
+        $errors = flash_get('errors', []);
+        $pageTitle = 'Equipamento | ' . ($this->config['app']['name'] ?? 'Prime Life Science');
+        $currentPath = 'admin/equipment';
+        $config = $this->config;
+
+        require dirname(__DIR__, 2) . '/views/layout/header.php';
+        require dirname(__DIR__, 2) . '/views/admin/equipment.php';
+        require dirname(__DIR__, 2) . '/views/layout/footer.php';
+    }
+
+    public function export(): void
+    {
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        $filters = $this->parseDashboardFilters($_GET);
+        $ticketModel = new Ticket($this->db);
+        $tickets = $ticketModel->listFiltered(
+            $filters['status'] === 'all' ? null : $filters['status'],
+            $filters['search'] !== '' ? $filters['search'] : null,
+            $filters['advanced']
+        );
+
+        $filename = 'prime-tickets-' . date('Ymd-His') . '.csv';
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Cache-Control: private, no-store');
+
+        $out = fopen('php://output', 'w');
+        if ($out === false) {
+            http_response_code(500);
+            echo 'Export failed';
+            exit;
+        }
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, [
+            'protocol', 'status', 'company_name', 'contact_person', 'email',
+            'serial_number', 'assigned_to', 'distributor', 'end_customer_org',
+            'created_at', 'updated_at',
+        ], ';');
+        foreach ($tickets as $row) {
+            fputcsv($out, [
+                $row['protocol'] ?? '',
+                $row['status'] ?? '',
+                $row['company_name'] ?? '',
+                $row['contact_person'] ?? '',
+                $row['email'] ?? '',
+                $row['serial_number'] ?? '',
+                $row['assigned_to'] ?? '',
+                $row['distributor_name'] ?? '',
+                $row['end_customer_org_name'] ?? '',
+                $row['created_at'] ?? '',
+                $row['updated_at'] ?? '',
+            ], ';');
+        }
+        fclose($out);
+        exit;
     }
 
     /**
@@ -500,5 +581,65 @@ final class AdminController
                 $sent[$to] = true;
             }
         }
+    }
+
+    /**
+     * @param array<string, mixed> $get
+     * @return array{
+     *   status: string,
+     *   search: string,
+     *   queue: string,
+     *   distributor_organization_id: int,
+     *   end_customer_organization_id: int,
+     *   assigned_to: string,
+     *   rma_number: string,
+     *   stale_days: int,
+     *   advanced: array<string, mixed>
+     * }
+     */
+    private function parseDashboardFilters(array $get): array
+    {
+        $status = trim((string) ($get['status'] ?? 'all'));
+        if ($status !== 'all' && !in_array($status, Ticket::STATUSES, true)) {
+            $status = 'all';
+        }
+
+        $queue = trim((string) ($get['queue'] ?? ''));
+        if (!in_array($queue, ['', 'all', 'new', 'rma', 'stale'], true)) {
+            $queue = '';
+        }
+        if ($queue === 'all') {
+            $queue = '';
+        }
+
+        $staleDays = (int) ($get['stale_days'] ?? 7);
+        if ($staleDays < 1) {
+            $staleDays = 7;
+        }
+
+        $assignedTo = trim((string) ($get['assigned_to'] ?? 'all'));
+        $distributorId = (int) ($get['distributor_id'] ?? 0);
+        $customerOrgId = (int) ($get['customer_org_id'] ?? 0);
+        $rmaNumber = trim((string) ($get['rma'] ?? ''));
+        $search = trim((string) ($get['q'] ?? ''));
+
+        return [
+            'status' => $status,
+            'search' => $search,
+            'queue' => $queue,
+            'distributor_organization_id' => $distributorId,
+            'end_customer_organization_id' => $customerOrgId,
+            'assigned_to' => $assignedTo,
+            'rma_number' => $rmaNumber,
+            'stale_days' => $staleDays,
+            'advanced' => [
+                'distributor_organization_id' => $distributorId > 0 ? $distributorId : null,
+                'end_customer_organization_id' => $customerOrgId > 0 ? $customerOrgId : null,
+                'assigned_to' => $assignedTo,
+                'rma_number' => $rmaNumber !== '' ? $rmaNumber : null,
+                'queue' => $queue !== '' ? $queue : null,
+                'stale_days' => $queue === 'stale' ? $staleDays : null,
+            ],
+        ];
     }
 }
