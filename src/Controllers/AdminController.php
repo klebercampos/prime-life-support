@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Helpers\Auth;
 use App\Models\Rma;
 use App\Models\Ticket;
 use PDO;
@@ -13,12 +14,14 @@ final class AdminController
 {
     public function __construct(
         private readonly PDO $db,
-        private readonly array $config
+        private readonly array $config,
+        private readonly Auth $auth
     ) {
     }
 
     public function dashboard(): void
     {
+        $authUser = $this->auth->requireLogin();
         $ticketModel = new Ticket($this->db);
         $status = trim((string) ($_GET['status'] ?? 'all'));
         $search = trim((string) ($_GET['q'] ?? ''));
@@ -47,6 +50,7 @@ final class AdminController
 
     public function show(): void
     {
+        $authUser = $this->auth->requireLogin();
         $id = (int) ($_GET['id'] ?? 0);
         $ticketModel = new Ticket($this->db);
         $ticket = $id > 0 ? $ticketModel->findById($id) : null;
@@ -82,6 +86,7 @@ final class AdminController
 
     public function updateStatus(): void
     {
+        $this->auth->requireLogin();
         if (!csrf_verify($_POST['_csrf'] ?? null)) {
             flash_set('errors', ['client.error.csrf' => true]);
             redirect('/?route=admin');
@@ -117,6 +122,7 @@ final class AdminController
 
     public function reply(): void
     {
+        $this->auth->requireLogin();
         if (!csrf_verify($_POST['_csrf'] ?? null)) {
             flash_set('errors', ['client.error.csrf' => true]);
             redirect('/?route=admin');

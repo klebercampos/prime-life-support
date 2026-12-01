@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Helpers\Auth;
 use App\Models\Rma;
 use App\Models\Ticket;
 use PDO;
@@ -13,12 +14,14 @@ final class RmaController
 {
     public function __construct(
         private readonly PDO $db,
-        private readonly array $config
+        private readonly array $config,
+        private readonly Auth $auth
     ) {
     }
 
     public function create(): void
     {
+        $authUser = $this->auth->requireLogin();
         $ticketId = (int) ($_GET['ticket_id'] ?? 0);
         $ticketModel = new Ticket($this->db);
         $ticket = $ticketId > 0 ? $ticketModel->findById($ticketId) : null;
@@ -49,6 +52,7 @@ final class RmaController
 
     public function store(): void
     {
+        $this->auth->requireLogin();
         if (!csrf_verify($_POST['_csrf'] ?? null)) {
             flash_set('errors', ['client.error.csrf' => true]);
             redirect('/?route=admin');
@@ -143,6 +147,7 @@ final class RmaController
 
     public function print(): void
     {
+        $authUser = $this->auth->requireLogin();
         $id = (int) ($_GET['id'] ?? 0);
         $rmaModel = new Rma($this->db);
         $rma = $id > 0 ? $rmaModel->findById($id) : null;

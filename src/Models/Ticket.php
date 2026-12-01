@@ -298,16 +298,28 @@ final class Ticket
         return $stmt->fetchAll();
     }
 
-    public function addAttachment(int $ticketId, string $fileName, string $filePath, ?string $fileType = null): int
-    {
+    public function addAttachment(
+        int $ticketId,
+        string $fileName,
+        string $filePath,
+        ?string $fileType = null,
+        ?string $storageKey = null,
+        ?int $uploadedByUserId = null,
+        string $visibility = 'ALL_PARTICIPANTS'
+    ): int {
         $stmt = $this->db->prepare(
-            'INSERT INTO ticket_attachments (ticket_id, file_name, file_path, file_type)
-             VALUES (:ticket_id, :file_name, :file_path, :file_type)'
+            'INSERT INTO ticket_attachments
+            (ticket_id, file_name, file_path, storage_key, uploaded_by_user_id, visibility, file_type)
+            VALUES
+            (:ticket_id, :file_name, :file_path, :storage_key, :uploaded_by_user_id, :visibility, :file_type)'
         );
         $stmt->execute([
             'ticket_id' => $ticketId,
             'file_name' => $fileName,
             'file_path' => $filePath,
+            'storage_key' => $storageKey,
+            'uploaded_by_user_id' => $uploadedByUserId,
+            'visibility' => $visibility,
             'file_type' => $fileType,
         ]);
 
@@ -315,6 +327,14 @@ final class Ticket
         $this->touch($ticketId);
 
         return $id;
+    }
+
+    public function findAttachmentById(int $id): ?array
+    {
+        $stmt = $this->db->prepare('SELECT * FROM ticket_attachments WHERE id = :id LIMIT 1');
+        $stmt->execute(['id' => $id]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
     }
 
     public function touch(int $ticketId): void

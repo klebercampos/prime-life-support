@@ -107,4 +107,10 @@ return [
         'address' => env('COMPANY_ADDRESS', '5550 Glades Rd, Boca Raton, FL 33431, Suite 300'),
         'rma_processed_by' => env('RMA_PROCESSED_BY', 'Kleber Campos'),
     ],
+    'security' => [
+        'session_lifetime' => (int) env('SESSION_LIFETIME', 7200),
+        'login_max_attempts' => (int) env('LOGIN_MAX_ATTEMPTS', 5),
+        'login_window_seconds' => (int) env('LOGIN_WINDOW_SECONDS', 900),
+        'ticket_access_ttl' => (int) env('TICKET_ACCESS_TTL', 14400),
+    ],
 ];

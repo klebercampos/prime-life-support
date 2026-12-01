@@ -119,7 +119,7 @@ $emailValue = e($old['email'] ?? ($_GET['email'] ?? ''));
                     <ul class="space-y-2 text-sm">
                         <?php foreach ($attachments as $file): ?>
                             <li>
-                                <a class="link" href="/<?= e(ltrim((string) $file['file_path'], '/')) ?>" target="_blank" rel="noopener">
+                                <a class="link" href="/?route=file/download&amp;id=<?= (int) $file['id'] ?>" rel="noopener">
                                     <?= e((string) $file['file_name']) ?>
                                 </a>
                                 <span class="text-slate-400">· <?= e((string) $file['uploaded_at']) ?></span>

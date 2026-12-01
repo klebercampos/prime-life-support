@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Helpers\FileStorage;
 use App\Helpers\Mailer;
 use App\Models\Customer;
 use App\Models\Product;
@@ -192,8 +193,13 @@ final class TicketController
             if ($ticket === null) {
                 $errors['client.error.not_found'] = true;
             } else {
+                $ttl = (int) ($this->config['security']['ticket_access_ttl'] ?? 14400);
+                grant_ticket_access((int) $ticket['id'], $email, $ttl);
                 $messages = $ticketModel->getMessages((int) $ticket['id'], false);
-                $attachments = $ticketModel->getAttachments((int) $ticket['id']);
+                $attachments = array_values(array_filter(
+                    $ticketModel->getAttachments((int) $ticket['id']),
+                    static fn(array $a): bool => ($a['visibility'] ?? 'ALL_PARTICIPANTS') !== 'PRIVATE_INTERNAL'
+                ));
             }
         }
 
@@ -432,38 +438,25 @@ final class TicketController
             return;
         }
 
-        $uploadDir = $this->config['app']['root_path'] . '/public/uploads';
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0775, true);
-        }
-
-        $ticketDir = $uploadDir . '/ticket_' . $ticketId;
-        if (!is_dir($ticketDir)) {
-            mkdir($ticketDir, 0775, true);
-        }
+        $storage = new FileStorage((string) $this->config['app']['root_path']);
 
         foreach ($files as $file) {
-            $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-            $storedName = sprintf('%s_%s.%s', date('YmdHis'), bin2hex(random_bytes(4)), $ext);
-            $destAbs = $ticketDir . '/' . $storedName;
-            $destRel = 'uploads/ticket_' . $ticketId . '/' . $storedName;
-
-            // Support both real uploads and programmatic test copies.
-            $moved = false;
-            if (is_uploaded_file($file['tmp_name'])) {
-                $moved = move_uploaded_file($file['tmp_name'], $destAbs);
-            } elseif (is_file($file['tmp_name'])) {
-                $moved = copy($file['tmp_name'], $destAbs);
-            }
-
-            if (!$moved) {
-                throw new \RuntimeException('Failed to store attachment: ' . $file['name']);
-            }
-
+            $isUploaded = is_uploaded_file($file['tmp_name']);
+            $key = $storage->storeTicketFile($ticketId, $file['tmp_name'], $file['name'], $isUploaded);
+            $abs = $storage->absolutePath($key);
             $finfo = new \finfo(FILEINFO_MIME_TYPE);
-            $mime = $finfo->file($destAbs) ?: $file['type'];
+            $mime = $finfo->file($abs) ?: $file['type'];
 
-            $ticketModel->addAttachment($ticketId, $file['name'], $destRel, $mime);
+            // file_path kept for backward compatibility metadata only (not publicly served).
+            $ticketModel->addAttachment(
+                $ticketId,
+                $file['name'],
+                'private/' . $key,
+                $mime,
+                $key,
+                null,
+                'ALL_PARTICIPANTS'
+            );
         }
     }
 

@@ -10,21 +10,25 @@ require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once dirname(__DIR__) . '/config/database.php';
 
 use App\Controllers\AdminController;
+use App\Controllers\AuthController;
+use App\Controllers\FileController;
 use App\Controllers\RmaController;
 use App\Controllers\TicketController;
-
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
+use App\Helpers\Auth;
 
 $config = app_config();
 $route = trim((string) ($_GET['route'] ?? ''), '/');
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 
 $pdo = db();
+$auth = new Auth($pdo, $config);
+$authUser = $auth->user();
+
 $controller = new TicketController($pdo, $config);
-$admin = new AdminController($pdo, $config);
-$rma = new RmaController($pdo, $config);
+$admin = new AdminController($pdo, $config, $auth);
+$rma = new RmaController($pdo, $config, $auth);
+$authController = new AuthController($pdo, $config, $auth);
+$files = new FileController($pdo, $config, $auth);
 
 switch ($route) {
     case '':
@@ -51,7 +55,7 @@ switch ($route) {
                 <strong data-i18n="nav.track_ticket">Acompanhar Chamado</strong>
                 <span data-i18n="client.track_subtitle">Informe o protocolo e o e-mail para consultar o status.</span>
             </a>
-            <a class="feature-card" href="/?route=admin">
+            <a class="feature-card" href="<?= $auth->check() ? '/?route=admin' : '/?route=auth/login' ?>">
                 <strong data-i18n="nav.admin">Painel Prime Life</strong>
                 <span data-i18n="admin.dashboard_subtitle">Gestão de tickets e alertas da equipe Prime Life Science.</span>
             </a>
@@ -93,6 +97,18 @@ switch ($route) {
         $controller->addMessage();
         break;
 
+    case 'auth/login':
+        if ($method === 'POST') {
+            $authController->login();
+        } else {
+            $authController->loginForm();
+        }
+        break;
+
+    case 'auth/logout':
+        $authController->logout();
+        break;
+
     case 'admin':
         $admin->dashboard();
         break;
@@ -115,6 +131,24 @@ switch ($route) {
         $admin->reply();
         break;
 
+    case 'admin/users':
+        $authController->users();
+        break;
+
+    case 'admin/users/store':
+        if ($method !== 'POST') {
+            redirect('/?route=admin/users');
+        }
+        $authController->storeUser();
+        break;
+
+    case 'admin/users/update':
+        if ($method !== 'POST') {
+            redirect('/?route=admin/users');
+        }
+        $authController->updateUser();
+        break;
+
     case 'rma/create':
         $rma->create();
         break;
@@ -128,6 +162,10 @@ switch ($route) {
 
     case 'rma/print':
         $rma->print();
+        break;
+
+    case 'file/download':
+        $files->download();
         break;
 
     default:
