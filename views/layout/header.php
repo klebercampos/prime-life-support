@@ -69,9 +69,14 @@ $navCurrent = static function (bool $active): string {
             <a href="/?route=ticket/create" class="<?= $navCurrent($currentPath === 'ticket/create') ?>" data-i18n="nav.new_ticket">Abrir Chamado</a>
             <a href="/?route=ticket/track" class="<?= $navCurrent($currentPath === 'ticket/track') ?>" data-i18n="nav.track_ticket">Acompanhar Chamado</a>
             <?php if (is_array($authUser)): ?>
-                <a href="/?route=admin" class="<?= $navCurrent(str_starts_with((string) $currentPath, 'admin') && $currentPath !== 'admin/users') ?>" data-i18n="nav.admin">Painel Prime Life</a>
-                <?php if (($authUser['role'] ?? '') === 'admin'): ?>
-                    <a href="/?route=admin/users" class="<?= $navCurrent($currentPath === 'admin/users') ?>" data-i18n="nav.users">Usuários</a>
+                <?php if (($authUser['role'] ?? '') === 'distributor'): ?>
+                    <a href="/?route=admin" class="<?= $navCurrent($currentPath === 'admin' || str_starts_with((string) $currentPath, 'admin/ticket')) ?>" data-i18n="nav.distributor_portal">Portal Distribuidor</a>
+                <?php else: ?>
+                    <a href="/?route=admin" class="<?= $navCurrent($currentPath === 'admin' || str_starts_with((string) $currentPath, 'admin/ticket')) ?>" data-i18n="nav.admin">Painel Prime Life</a>
+                    <a href="/?route=admin/organizations" class="<?= $navCurrent(str_starts_with((string) $currentPath, 'admin/organizations')) ?>" data-i18n="nav.organizations">Organizações</a>
+                    <?php if (($authUser['role'] ?? '') === 'admin'): ?>
+                        <a href="/?route=admin/users" class="<?= $navCurrent($currentPath === 'admin/users') ?>" data-i18n="nav.users">Usuários</a>
+                    <?php endif; ?>
                 <?php endif; ?>
             <?php else: ?>
                 <a href="/?route=auth/login" class="<?= $navCurrent($currentPath === 'auth/login') ?>" data-i18n="nav.login">Login</a>

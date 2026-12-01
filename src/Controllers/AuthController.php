@@ -53,9 +53,21 @@ final class AuthController
             redirect('/?route=auth/login');
         }
 
-        $return = flash_get('auth_return', '/?route=admin');
+        $user = $result['user'] ?? $this->auth->user();
+        $default = '/?route=admin';
+        if (is_array($user) && ($user['role'] ?? '') === Auth::ROLE_DISTRIBUTOR) {
+            $default = '/?route=admin';
+        }
+
+        $return = flash_get('auth_return', $default);
         if (!is_string($return) || !str_starts_with($return, '/')) {
-            $return = '/?route=admin';
+            $return = $default;
+        }
+        // Distributors cannot open RMA / user admin deep-links
+        if (is_array($user) && ($user['role'] ?? '') === Auth::ROLE_DISTRIBUTOR) {
+            if (str_contains($return, 'rma/') || str_contains($return, 'admin/users') || str_contains($return, 'admin/organizations')) {
+                $return = '/?route=admin';
+            }
         }
         redirect($return);
     }

@@ -27,28 +27,28 @@ final class Ticket
     }
 
     /**
-     * Generates unique protocol: PLS-YYYY-XXXX (sequence starts at 1001 per year).
+     * Generates a unique non-sequential public protocol (PLS- + 10 chars).
+     * Retries on collision. Legacy sequential protocols remain valid.
      */
     public function generateProtocol(?int $year = null): string
     {
-        $year = $year ?? (int) date('Y');
-        $prefix = sprintf('PLS-%d-', $year);
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        $check = $this->db->prepare('SELECT COUNT(*) FROM tickets WHERE protocol = :protocol');
 
-        $stmt = $this->db->prepare(
-            "SELECT protocol FROM tickets
-             WHERE protocol LIKE :prefix
-             ORDER BY id DESC
-             LIMIT 1"
-        );
-        $stmt->execute(['prefix' => $prefix . '%']);
-        $last = $stmt->fetchColumn();
-
-        $next = 1001;
-        if (is_string($last) && preg_match('/PLS-\d+-(\d+)$/', $last, $m)) {
-            $next = ((int) $m[1]) + 1;
+        for ($attempt = 0; $attempt < 12; $attempt++) {
+            $suffix = '';
+            for ($i = 0; $i < 10; $i++) {
+                $suffix .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+            $protocol = 'PLS-' . $suffix;
+            $check->execute(['protocol' => $protocol]);
+            if ((int) $check->fetchColumn() === 0) {
+                return $protocol;
+            }
         }
 
-        return $prefix . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+        // Extremely unlikely fallback
+        return 'PLS-' . strtoupper(bin2hex(random_bytes(5)));
     }
 
     /**
@@ -64,11 +64,16 @@ final class Ticket
      */
     public function create(array $data): int
     {
+        $channel = (string) ($data['opened_by_channel'] ?? 'end_customer');
+        if (!in_array($channel, ['end_customer', 'distributor', 'prime'], true)) {
+            $channel = 'end_customer';
+        }
+
         $stmt = $this->db->prepare(
             'INSERT INTO tickets
-            (protocol, customer_id, product_id, issue_description, status, assigned_to, is_notified)
+            (protocol, customer_id, product_id, issue_description, status, assigned_to, is_notified, opened_by_channel)
             VALUES
-            (:protocol, :customer_id, :product_id, :issue_description, :status, :assigned_to, :is_notified)'
+            (:protocol, :customer_id, :product_id, :issue_description, :status, :assigned_to, :is_notified, :opened_by_channel)'
         );
 
         $stmt->execute([
@@ -79,6 +84,7 @@ final class Ticket
             'status' => $data['status'] ?? 'Aberto',
             'assigned_to' => $data['assigned_to'] ?? null,
             'is_notified' => !empty($data['is_notified']) ? 1 : 0,
+            'opened_by_channel' => $channel,
         ]);
 
         return (int) $this->db->lastInsertId();
@@ -219,6 +225,45 @@ final class Ticket
     }
 
     /**
+     * Link Phase 2 organization/contact fields without removing legacy customer_id.
+     *
+     * @param array{
+     *   requester_contact_id?: ?int,
+     *   requester_organization_id?: ?int,
+     *   end_customer_organization_id?: ?int,
+     *   distributor_organization_id?: ?int,
+     *   sales_channel?: string
+     * } $data
+     */
+    public function updateOrganizationLinks(int $ticketId, array $data): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE tickets SET
+                requester_contact_id = :requester_contact_id,
+                requester_organization_id = :requester_organization_id,
+                end_customer_organization_id = :end_customer_organization_id,
+                distributor_organization_id = :distributor_organization_id,
+                sales_channel = :sales_channel,
+                updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id'
+        );
+
+        $channel = (string) ($data['sales_channel'] ?? 'unknown');
+        if (!in_array($channel, ['direct_prime', 'distributor', 'unknown'], true)) {
+            $channel = 'unknown';
+        }
+
+        return $stmt->execute([
+            'id' => $ticketId,
+            'requester_contact_id' => $data['requester_contact_id'] ?? null,
+            'requester_organization_id' => $data['requester_organization_id'] ?? null,
+            'end_customer_organization_id' => $data['end_customer_organization_id'] ?? null,
+            'distributor_organization_id' => $data['distributor_organization_id'] ?? null,
+            'sales_channel' => $channel,
+        ]);
+    }
+
+    /**
      * Mark ticket as seen by agents (clears "Novo" badge).
      */
     public function markNotified(int $ticketId): bool
@@ -240,18 +285,33 @@ final class Ticket
     }
 
     /**
+     * @param list<string>|null $allowedVisibilities null = all (prime)
      * @return list<array<string, mixed>>
      */
-    public function getMessages(int $ticketId, bool $includeInternal = false): array
+    public function getMessages(int $ticketId, bool $includeInternal = false, ?array $allowedVisibilities = null): array
     {
         $sql = 'SELECT * FROM ticket_messages WHERE ticket_id = :ticket_id';
-        if (!$includeInternal) {
-            $sql .= ' AND is_internal = 0';
+        $params = ['ticket_id' => $ticketId];
+
+        if ($allowedVisibilities !== null) {
+            if ($allowedVisibilities === []) {
+                return [];
+            }
+            $placeholders = [];
+            foreach (array_values($allowedVisibilities) as $i => $vis) {
+                $key = 'mv' . $i;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $vis;
+            }
+            $sql .= ' AND visibility IN (' . implode(',', $placeholders) . ')';
+        } elseif (!$includeInternal) {
+            $sql .= ' AND is_internal = 0 AND visibility <> \'PRIVATE_INTERNAL\'';
         }
+
         $sql .= ' ORDER BY created_at ASC, id ASC';
 
         $stmt = $this->db->prepare($sql);
-        $stmt->execute(['ticket_id' => $ticketId]);
+        $stmt->execute($params);
 
         return $stmt->fetchAll();
     }
@@ -261,22 +321,33 @@ final class Ticket
         string $senderType,
         string $senderName,
         string $message,
-        bool $isInternal = false
+        bool $isInternal = false,
+        string $visibility = 'ALL_PARTICIPANTS'
     ): int {
         if (!in_array($senderType, ['CLIENT', 'AGENT'], true)) {
             throw new RuntimeException('Invalid sender_type');
         }
 
+        if ($isInternal) {
+            $visibility = 'PRIVATE_INTERNAL';
+        }
+        if (!in_array($visibility, ['PRIVATE_INTERNAL', 'DISTRIBUTOR', 'END_CUSTOMER', 'ALL_PARTICIPANTS'], true)) {
+            $visibility = 'ALL_PARTICIPANTS';
+        }
+
         $stmt = $this->db->prepare(
-            'INSERT INTO ticket_messages (ticket_id, sender_type, sender_name, message, is_internal)
-             VALUES (:ticket_id, :sender_type, :sender_name, :message, :is_internal)'
+            'INSERT INTO ticket_messages
+            (ticket_id, sender_type, sender_name, message, is_internal, visibility)
+            VALUES
+            (:ticket_id, :sender_type, :sender_name, :message, :is_internal, :visibility)'
         );
         $stmt->execute([
             'ticket_id' => $ticketId,
             'sender_type' => $senderType,
             'sender_name' => $senderName,
             'message' => $message,
-            'is_internal' => $isInternal ? 1 : 0,
+            'is_internal' => ($visibility === 'PRIVATE_INTERNAL' || $isInternal) ? 1 : 0,
+            'visibility' => $visibility,
         ]);
 
         $id = (int) $this->db->lastInsertId();
@@ -286,14 +357,51 @@ final class Ticket
     }
 
     /**
+     * Tickets visible to a distributor organization.
+     *
      * @return list<array<string, mixed>>
      */
-    public function getAttachments(int $ticketId): array
+    public function listForDistributorOrganization(int $organizationId): array
     {
         $stmt = $this->db->prepare(
-            'SELECT * FROM ticket_attachments WHERE ticket_id = :ticket_id ORDER BY uploaded_at ASC, id ASC'
+            'SELECT DISTINCT t.*, c.company_name, c.contact_person, c.email, p.serial_number, p.product_name
+             FROM tickets t
+             INNER JOIN customers c ON c.id = t.customer_id
+             INNER JOIN products p ON p.id = t.product_id
+             LEFT JOIN ticket_participants tp ON tp.ticket_id = t.id
+             WHERE t.distributor_organization_id = :org_id
+                OR (tp.organization_id = :org_id2 AND tp.participant_role = \'distributor\' AND tp.can_view = 1)
+             ORDER BY t.updated_at DESC, t.id DESC'
         );
-        $stmt->execute(['ticket_id' => $ticketId]);
+        $stmt->execute(['org_id' => $organizationId, 'org_id2' => $organizationId]);
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * @param list<string>|null $allowedVisibilities null = all
+     * @return list<array<string, mixed>>
+     */
+    public function getAttachments(int $ticketId, ?array $allowedVisibilities = null): array
+    {
+        $sql = 'SELECT * FROM ticket_attachments WHERE ticket_id = :ticket_id';
+        $params = ['ticket_id' => $ticketId];
+
+        if ($allowedVisibilities !== null) {
+            if ($allowedVisibilities === []) {
+                return [];
+            }
+            $placeholders = [];
+            foreach (array_values($allowedVisibilities) as $i => $vis) {
+                $key = 'av' . $i;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $vis;
+            }
+            $sql .= ' AND visibility IN (' . implode(',', $placeholders) . ')';
+        }
+
+        $sql .= ' ORDER BY uploaded_at ASC, id ASC';
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
 
         return $stmt->fetchAll();
     }

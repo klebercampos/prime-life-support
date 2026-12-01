@@ -47,6 +47,7 @@ $errors = $errors ?? [];
                 <select name="role" class="form-input">
                     <option value="agent" data-i18n="auth.role_agent">Equipe Prime</option>
                     <option value="admin" data-i18n="auth.role_admin">Administrador Prime</option>
+                    <option value="distributor" data-i18n="auth.role_distributor">Distribuidor</option>
                 </select>
             </label>
             <label class="block">
@@ -91,6 +92,7 @@ $errors = $errors ?? [];
                                     <select name="role" class="form-input">
                                         <option value="agent" <?= $u['role'] === 'agent' ? 'selected' : '' ?>>agent</option>
                                         <option value="admin" <?= $u['role'] === 'admin' ? 'selected' : '' ?>>admin</option>
+                                        <option value="distributor" <?= $u['role'] === 'distributor' ? 'selected' : '' ?>>distributor</option>
                                     </select>
                                 </label>
                                 <label class="flex items-center gap-2 text-sm px-1">

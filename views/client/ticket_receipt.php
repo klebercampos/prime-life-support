@@ -3,10 +3,12 @@ declare(strict_types=1);
 
 /** @var ?array<string, mixed> $ticket */
 /** @var ?string $mailMode */
+/** @var ?string $accessToken */
 /** @var string $protocol */
 
 $ticket = $ticket ?? null;
 $mailMode = $mailMode ?? null;
+$accessToken = $accessToken ?? null;
 ?>
 <section class="mx-auto max-w-2xl space-y-6">
     <?php if ($ticket === null): ?>
@@ -65,8 +67,13 @@ $mailMode = $mailMode ?? null;
             <?php endif; ?>
 
             <div class="mt-8 flex flex-wrap gap-3">
-                <a href="/?route=ticket/track&amp;protocol=<?= rawurlencode((string) $ticket['protocol']) ?>&amp;email=<?= rawurlencode((string) $ticket['email']) ?>"
-                   class="btn btn-primary" data-i18n="nav.track_ticket">Acompanhar Chamado</a>
+                <?php if (is_string($accessToken) && $accessToken !== ''): ?>
+                    <a href="/?route=ticket/track&amp;token=<?= rawurlencode($accessToken) ?>"
+                       class="btn btn-primary" data-i18n="nav.track_ticket">Acompanhar Chamado</a>
+                <?php else: ?>
+                    <a href="/?route=ticket/track&amp;protocol=<?= rawurlencode((string) $ticket['protocol']) ?>&amp;email=<?= rawurlencode((string) $ticket['email']) ?>"
+                       class="btn btn-primary" data-i18n="nav.track_ticket">Acompanhar Chamado</a>
+                <?php endif; ?>
                 <a href="/?route=ticket/create" class="btn btn-ghost" data-i18n="nav.new_ticket">Abrir Chamado</a>
             </div>
         </div>

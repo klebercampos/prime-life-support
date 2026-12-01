@@ -8,6 +8,7 @@ declare(strict_types=1);
 /** @var int $newCount */
 /** @var mixed $flash */
 /** @var array<string, bool> $errors */
+/** @var bool $isDistributorPortal */
 
 $tickets = $tickets ?? [];
 $statuses = $statuses ?? \App\Models\Ticket::STATUSES;
@@ -15,18 +16,29 @@ $status = $status ?? 'all';
 $search = $search ?? '';
 $newCount = $newCount ?? 0;
 $errors = $errors ?? [];
+$isDistributorPortal = !empty($isDistributorPortal);
 ?>
 <section class="space-y-6">
     <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="page-head">
-            <p class="kicker" data-i18n="nav.admin">Painel Prime Life</p>
-            <h1 data-i18n="admin.dashboard_title">Painel de Atendimento</h1>
-            <p data-i18n="admin.dashboard_subtitle">Gestão de tickets e alertas da equipe Prime Life Science.</p>
+            <p class="kicker" data-i18n="<?= $isDistributorPortal ? 'nav.distributor_portal' : 'nav.admin' ?>">
+                <?= $isDistributorPortal ? 'Portal Distribuidor' : 'Painel Prime Life' ?>
+            </p>
+            <h1 data-i18n="<?= $isDistributorPortal ? 'admin.distributor_title' : 'admin.dashboard_title' ?>">
+                <?= $isDistributorPortal ? 'Chamados autorizados' : 'Painel de Atendimento' ?>
+            </h1>
+            <p data-i18n="<?= $isDistributorPortal ? 'admin.distributor_subtitle' : 'admin.dashboard_subtitle' ?>">
+                <?= $isDistributorPortal
+                    ? 'Somente chamados vinculados à sua organização.'
+                    : 'Gestão de tickets e alertas da equipe Prime Life Science.' ?>
+            </p>
         </div>
-        <div class="notice-new">
-            <span data-i18n="admin.new_tickets">Novos tickets</span>
-            <span class="badge-count" id="admin-new-count"><?= (int) $newCount ?></span>
-        </div>
+        <?php if (!$isDistributorPortal): ?>
+            <div class="notice-new">
+                <span data-i18n="admin.new_tickets">Novos tickets</span>
+                <span class="badge-count" id="admin-new-count"><?= (int) $newCount ?></span>
+            </div>
+        <?php endif; ?>
     </div>
 
     <?php if ($errors !== []): ?>
@@ -41,6 +53,7 @@ $errors = $errors ?? [];
         <div class="alert alert-success" data-i18n="admin.success.generic">Atualização salva com sucesso.</div>
     <?php endif; ?>
 
+    <?php if (!$isDistributorPortal): ?>
     <form method="get" action="/" class="card p-4">
         <input type="hidden" name="route" value="admin">
         <div class="grid gap-4 md:grid-cols-[1fr_220px_auto]">
@@ -62,6 +75,7 @@ $errors = $errors ?? [];
             </div>
         </div>
     </form>
+    <?php endif; ?>
 
     <div class="card overflow-hidden">
         <div class="table-wrap">

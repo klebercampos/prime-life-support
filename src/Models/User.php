@@ -9,7 +9,7 @@ use RuntimeException;
 
 final class User
 {
-    public const ROLES = ['admin', 'agent'];
+    public const ROLES = ['admin', 'agent', 'distributor'];
 
     public function __construct(private readonly PDO $db)
     {

@@ -8,6 +8,13 @@ declare(strict_types=1);
 /** @var list<string> $agents */
 /** @var int $newCount */
 /** @var list<array<string, mixed>> $rmaRecords */
+/** @var list<array<string, mixed>> $participants */
+/** @var list<array<string, mixed>> $organizations */
+/** @var list<array<string, mixed>> $events */
+/** @var list<array<string, mixed>> $invites */
+/** @var list<string> $participantRoles */
+/** @var list<string> $visibilityOptions */
+/** @var bool $isDistributorPortal */
 /** @var mixed $flash */
 /** @var array<string, bool> $errors */
 
@@ -15,14 +22,24 @@ $ticket = $ticket ?? [];
 $messages = $messages ?? [];
 $attachments = $attachments ?? [];
 $rmaRecords = $rmaRecords ?? [];
+$participants = $participants ?? [];
+$organizations = $organizations ?? [];
+$events = $events ?? [];
+$invites = $invites ?? [];
+$participantRoles = $participantRoles ?? \App\Models\TicketParticipant::ROLES;
+$visibilityOptions = $visibilityOptions ?? \App\Helpers\Visibility::ALL;
 $statuses = $statuses ?? \App\Models\Ticket::STATUSES;
 $agents = $agents ?? \App\Models\Ticket::AGENTS;
 $newCount = $newCount ?? 0;
 $errors = $errors ?? [];
+$isDistributorPortal = !empty($isDistributorPortal);
 $successKey = match ($flash ?? null) {
     'status' => 'admin.success.status',
     'reply' => 'admin.success.reply',
     'note' => 'admin.success.note',
+    'participant', 'participant_removed' => 'org.success.participant',
+    'invite' => 'admin.success.invite',
+    'invite_revoked' => 'admin.success.invite_revoked',
     default => $flash ? 'admin.success.generic' : null,
 };
 ?>
@@ -33,13 +50,15 @@ $successKey = match ($flash ?? null) {
             <h1 class="page-head" data-i18n="admin.ticket_detail">Detalhe do chamado</h1>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-            <div class="notice-new">
-                <span data-i18n="admin.new_tickets">Novos tickets</span>
-                <span class="badge-count"><?= (int) $newCount ?></span>
-            </div>
-            <a href="/?route=rma/create&amp;ticket_id=<?= (int) $ticket['id'] ?>"
-               class="btn btn-accent"
-               data-i18n="admin.generate_rma">Gerar RMA</a>
+            <?php if (!$isDistributorPortal): ?>
+                <div class="notice-new">
+                    <span data-i18n="admin.new_tickets">Novos tickets</span>
+                    <span class="badge-count"><?= (int) $newCount ?></span>
+                </div>
+                <a href="/?route=rma/create&amp;ticket_id=<?= (int) $ticket['id'] ?>"
+                   class="btn btn-accent"
+                   data-i18n="admin.generate_rma">Gerar RMA</a>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -97,6 +116,21 @@ $successKey = match ($flash ?? null) {
                 </div>
             </div>
 
+            <?php if ($events !== []): ?>
+                <section>
+                    <h2 class="mb-3 text-base font-medium text-slate-900" data-i18n="client.events">Eventos</h2>
+                    <ol class="space-y-2 text-sm text-slate-700">
+                        <?php foreach ($events as $ev): ?>
+                            <li>
+                                <time class="text-xs text-slate-400" datetime="<?= e((string) $ev['created_at']) ?>"><?= e((string) $ev['created_at']) ?></time>
+                                — <?= e((string) $ev['summary']) ?>
+                                <span class="text-xs text-slate-400">(<?= e((string) ($ev['visibility'] ?? '')) ?>)</span>
+                            </li>
+                        <?php endforeach; ?>
+                    </ol>
+                </section>
+            <?php endif; ?>
+
             <section>
                 <h2 class="mb-3 text-base font-medium text-slate-900" data-i18n="client.timeline">Histórico do chamado</h2>
                 <ol class="space-y-3 border-l-2 border-slate-200 pl-4">
@@ -105,7 +139,7 @@ $successKey = match ($flash ?? null) {
                     <?php else: ?>
                         <?php foreach ($messages as $msg): ?>
                             <?php
-                            $isInternal = !empty($msg['is_internal']);
+                            $isInternal = !empty($msg['is_internal']) || (($msg['visibility'] ?? '') === 'PRIVATE_INTERNAL');
                             $dot = $isInternal ? 'bg-amber-500' : ($msg['sender_type'] === 'AGENT' ? 'bg-sky-600' : 'bg-slate-400');
                             ?>
                             <li class="relative">
@@ -122,6 +156,7 @@ $successKey = match ($flash ?? null) {
                                                     <?= $msg['sender_type'] === 'AGENT' ? 'Atendente' : 'Cliente' ?>
                                                 </span>
                                             <?php endif; ?>
+                                            · <span class="font-mono"><?= e((string) ($msg['visibility'] ?? 'ALL_PARTICIPANTS')) ?></span>
                                         </span>
                                         <time datetime="<?= e((string) $msg['created_at']) ?>"><?= e((string) $msg['created_at']) ?></time>
                                     </div>
@@ -164,54 +199,167 @@ $successKey = match ($flash ?? null) {
                     </ul>
                 </section>
             <?php endif; ?>
+
+            <section>
+                <h2 class="mb-3 text-base font-medium text-slate-900" data-i18n="org.participants">Participantes do chamado</h2>
+                <?php if (!empty($ticket['sales_channel'])): ?>
+                    <p class="mb-3 text-xs text-slate-500">
+                        <span data-i18n="org.sales_channel">Canal comercial</span>:
+                        <span data-i18n="org.channel.<?= e((string) $ticket['sales_channel']) ?>"><?= e((string) $ticket['sales_channel']) ?></span>
+                        <?php if (!empty($ticket['opened_by_channel'])): ?>
+                            · <span data-i18n="client.opened_by_channel">Canal de abertura</span>:
+                            <span data-i18n="client.channel.<?= e((string) $ticket['opened_by_channel']) ?>"><?= e((string) $ticket['opened_by_channel']) ?></span>
+                        <?php endif; ?>
+                    </p>
+                <?php endif; ?>
+                <ul class="space-y-2 text-sm">
+                    <?php if ($participants === []): ?>
+                        <li class="text-slate-500" data-i18n="org.participants_empty">Nenhum participante vinculado.</li>
+                    <?php else: ?>
+                        <?php foreach ($participants as $p): ?>
+                            <li class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-100 px-3 py-2">
+                                <span>
+                                    <strong data-i18n="org.role.<?= e((string) $p['participant_role']) ?>"><?= e((string) $p['participant_role']) ?></strong>
+                                    · <?= e((string) ($p['organization_name'] ?: '—')) ?>
+                                    <?php if (!empty($p['contact_name'])): ?> · <?= e((string) $p['contact_name']) ?><?php endif; ?>
+                                </span>
+                                <?php if (!$isDistributorPortal): ?>
+                                    <form method="post" action="/?route=admin/participant/remove">
+                                        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                                        <input type="hidden" name="ticket_id" value="<?= (int) $ticket['id'] ?>">
+                                        <input type="hidden" name="participant_id" value="<?= (int) $p['id'] ?>">
+                                        <button type="submit" class="link text-xs" data-i18n="org.detach">Desvincular</button>
+                                    </form>
+                                <?php endif; ?>
+                            </li>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </ul>
+                <?php if (!$isDistributorPortal): ?>
+                    <form method="post" action="/?route=admin/participant/add" class="mt-4 grid gap-3 sm:grid-cols-3">
+                        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                        <input type="hidden" name="ticket_id" value="<?= (int) $ticket['id'] ?>">
+                        <select name="organization_id" class="form-input" required>
+                            <option value="">— org —</option>
+                            <?php foreach ($organizations as $org): ?>
+                                <option value="<?= (int) $org['id'] ?>"><?= e((string) $org['name']) ?> (<?= e((string) $org['type']) ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
+                        <select name="participant_role" class="form-input" required>
+                            <?php foreach ($participantRoles as $role): ?>
+                                <option value="<?= e($role) ?>" data-i18n="org.role.<?= e($role) ?>"><?= e($role) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <button type="submit" class="btn btn-ghost" data-i18n="org.add_participant">Adicionar participante</button>
+                    </form>
+                <?php endif; ?>
+            </section>
+
+            <?php if (!$isDistributorPortal): ?>
+                <section>
+                    <h2 class="mb-3 text-base font-medium text-slate-900" data-i18n="admin.invites">Convites de acesso</h2>
+                    <ul class="space-y-2 text-sm">
+                        <?php if ($invites === []): ?>
+                            <li class="text-slate-500" data-i18n="admin.invites_empty">Nenhum convite emitido.</li>
+                        <?php else: ?>
+                            <?php foreach ($invites as $inv): ?>
+                                <li class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-100 px-3 py-2">
+                                    <span>
+                                        <?= e((string) ($inv['email'] ?: '—')) ?>
+                                        · <span data-i18n="client.channel.<?= e((string) ($inv['viewer_role'] ?? 'end_customer')) ?>"><?= e((string) ($inv['viewer_role'] ?? '')) ?></span>
+                                        · <?= e((string) $inv['expires_at']) ?>
+                                        <?php if (!empty($inv['revoked_at'])): ?>
+                                            · <span class="text-amber-700" data-i18n="admin.invite_revoked">Revogado</span>
+                                        <?php endif; ?>
+                                    </span>
+                                    <?php if (empty($inv['revoked_at'])): ?>
+                                        <form method="post" action="/?route=admin/invite/revoke">
+                                            <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                                            <input type="hidden" name="ticket_id" value="<?= (int) $ticket['id'] ?>">
+                                            <input type="hidden" name="token_id" value="<?= (int) $inv['id'] ?>">
+                                            <button type="submit" class="link text-xs" data-i18n="admin.revoke_invite">Revogar</button>
+                                        </form>
+                                    <?php endif; ?>
+                                </li>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </ul>
+                    <form method="post" action="/?route=admin/invite" class="mt-4 grid gap-3 sm:grid-cols-3">
+                        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                        <input type="hidden" name="ticket_id" value="<?= (int) $ticket['id'] ?>">
+                        <input type="email" name="invite_email" required class="form-input" placeholder="email@exemplo.com">
+                        <select name="viewer_role" class="form-input">
+                            <option value="end_customer" data-i18n="client.channel.end_customer">Cliente final</option>
+                            <option value="distributor" data-i18n="client.channel.distributor">Distribuidor</option>
+                        </select>
+                        <button type="submit" class="btn btn-ghost" data-i18n="admin.create_invite">Criar convite</button>
+                    </form>
+                </section>
+            <?php endif; ?>
         </article>
 
         <aside class="space-y-6">
-            <form method="post" action="/?route=admin/status" class="card space-y-4 p-5">
-                <h2 class="text-base font-medium text-slate-900" data-i18n="admin.change_status">Alterar status</h2>
-                <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
-                <input type="hidden" name="ticket_id" value="<?= (int) $ticket['id'] ?>">
-                <label class="block">
-                    <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="common.status">Status</span>
-                    <select name="status" class="form-input" required>
-                        <?php foreach ($statuses as $st): ?>
-                            <option value="<?= e($st) ?>" <?= ($ticket['status'] ?? '') === $st ? 'selected' : '' ?> data-i18n="status.<?= e($st) ?>"><?= e($st) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </label>
-                <label class="block">
-                    <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="admin.assigned_to">Atendente responsável</span>
-                    <select name="assigned_to" class="form-input">
-                        <option value="">—</option>
-                        <?php foreach ($agents as $agent): ?>
-                            <option value="<?= e($agent) ?>" <?= ($ticket['assigned_to'] ?? '') === $agent ? 'selected' : '' ?>><?= e($agent) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </label>
-                <button type="submit" class="btn btn-primary" data-i18n="common.save">Salvar</button>
-            </form>
+            <?php if (!$isDistributorPortal): ?>
+                <form method="post" action="/?route=admin/status" class="card space-y-4 p-5">
+                    <h2 class="text-base font-medium text-slate-900" data-i18n="admin.change_status">Alterar status</h2>
+                    <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                    <input type="hidden" name="ticket_id" value="<?= (int) $ticket['id'] ?>">
+                    <label class="block">
+                        <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="common.status">Status</span>
+                        <select name="status" class="form-input" required>
+                            <?php foreach ($statuses as $st): ?>
+                                <option value="<?= e($st) ?>" <?= ($ticket['status'] ?? '') === $st ? 'selected' : '' ?> data-i18n="status.<?= e($st) ?>"><?= e($st) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="admin.assigned_to">Atendente responsável</span>
+                        <select name="assigned_to" class="form-input">
+                            <option value="">—</option>
+                            <?php foreach ($agents as $agent): ?>
+                                <option value="<?= e($agent) ?>" <?= ($ticket['assigned_to'] ?? '') === $agent ? 'selected' : '' ?>><?= e($agent) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <button type="submit" class="btn btn-primary" data-i18n="common.save">Salvar</button>
+                </form>
+            <?php endif; ?>
 
             <form method="post" action="/?route=admin/reply" class="card space-y-4 p-5">
-                <h2 class="text-base font-medium text-slate-900" data-i18n="admin.reply_client">Responder ao cliente</h2>
+                <h2 class="text-base font-medium text-slate-900" data-i18n="<?= $isDistributorPortal ? 'admin.reply_distributor' : 'admin.reply_client' ?>">
+                    <?= $isDistributorPortal ? 'Enviar mensagem' : 'Responder ao cliente' ?>
+                </h2>
                 <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
                 <input type="hidden" name="ticket_id" value="<?= (int) $ticket['id'] ?>">
-                <label class="block">
-                    <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="admin.assigned_to">Atendente responsável</span>
-                    <select name="agent_name" class="form-input" required>
-                        <?php foreach ($agents as $agent): ?>
-                            <option value="<?= e($agent) ?>" <?= ($ticket['assigned_to'] ?? '') === $agent ? 'selected' : '' ?>><?= e($agent) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </label>
+                <?php if (!$isDistributorPortal): ?>
+                    <label class="block">
+                        <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="admin.assigned_to">Atendente responsável</span>
+                        <select name="agent_name" class="form-input" required>
+                            <?php foreach ($agents as $agent): ?>
+                                <option value="<?= e($agent) ?>" <?= ($ticket['assigned_to'] ?? '') === $agent ? 'selected' : '' ?>><?= e($agent) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                <?php endif; ?>
                 <label class="block">
                     <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.new_message">Mensagem</span>
                     <textarea name="message" rows="4" required minlength="3" class="form-input"></textarea>
                 </label>
-                <label class="flex items-center gap-2 text-sm text-slate-700">
-                    <input type="checkbox" name="is_internal" value="1" class="rounded border-slate-300">
-                    <span data-i18n="admin.internal_note">Nota interna</span>
-                </label>
-                <p class="text-xs text-slate-500" data-i18n="admin.internal_hint">Notas internas ficam visíveis apenas para a equipe Prime Life Science.</p>
+                <?php if (!$isDistributorPortal): ?>
+                    <label class="block">
+                        <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="admin.visibility">Visibilidade</span>
+                        <select name="visibility" class="form-input">
+                            <?php foreach ($visibilityOptions as $vis): ?>
+                                <option value="<?= e($vis) ?>" <?= $vis === 'ALL_PARTICIPANTS' ? 'selected' : '' ?> data-i18n="visibility.<?= e($vis) ?>"><?= e($vis) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-slate-700">
+                        <input type="checkbox" name="is_internal" value="1" class="rounded border-slate-300">
+                        <span data-i18n="admin.internal_note">Nota interna</span>
+                    </label>
+                    <p class="text-xs text-slate-500" data-i18n="admin.internal_hint">Notas internas ficam visíveis apenas para a equipe Prime Life Science.</p>
+                <?php endif; ?>
                 <button type="submit" class="btn btn-primary" data-i18n="common.submit">Enviar</button>
             </form>
         </aside>

@@ -112,5 +112,6 @@ return [
         'login_max_attempts' => (int) env('LOGIN_MAX_ATTEMPTS', 5),
         'login_window_seconds' => (int) env('LOGIN_WINDOW_SECONDS', 900),
         'ticket_access_ttl' => (int) env('TICKET_ACCESS_TTL', 14400),
+        'invite_ttl' => (int) env('INVITE_TTL', 2592000),
     ],
 ];

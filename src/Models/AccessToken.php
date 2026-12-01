@@ -8,6 +8,10 @@ use PDO;
 
 final class AccessToken
 {
+    public const PURPOSE_TICKET_ACCESS = 'ticket_access';
+    public const PURPOSE_FILE_DOWNLOAD = 'file_download';
+    public const PURPOSE_INVITE = 'invite';
+
     public function __construct(private readonly PDO $db)
     {
     }
@@ -21,17 +25,22 @@ final class AccessToken
         ?int $attachmentId = null,
         ?string $email = null,
         ?int $createdBy = null,
-        int $ttlSeconds = 86400
+        int $ttlSeconds = 86400,
+        string $viewerRole = 'end_customer'
     ): array {
         $plain = bin2hex(random_bytes(32));
         $hash = hash('sha256', $plain);
         $expires = date('Y-m-d H:i:s', time() + $ttlSeconds);
 
+        if (!in_array($viewerRole, ['end_customer', 'distributor', 'prime'], true)) {
+            $viewerRole = 'end_customer';
+        }
+
         $stmt = $this->db->prepare(
             'INSERT INTO access_tokens
-            (token_hash, purpose, ticket_id, attachment_id, email, created_by, expires_at)
+            (token_hash, purpose, ticket_id, attachment_id, email, viewer_role, created_by, expires_at)
             VALUES
-            (:token_hash, :purpose, :ticket_id, :attachment_id, :email, :created_by, :expires_at)'
+            (:token_hash, :purpose, :ticket_id, :attachment_id, :email, :viewer_role, :created_by, :expires_at)'
         );
         $stmt->execute([
             'token_hash' => $hash,
@@ -39,6 +48,7 @@ final class AccessToken
             'ticket_id' => $ticketId,
             'attachment_id' => $attachmentId,
             'email' => $email !== null ? strtolower(trim($email)) : null,
+            'viewer_role' => $viewerRole,
             'created_by' => $createdBy,
             'expires_at' => $expires,
         ]);
@@ -64,6 +74,25 @@ final class AccessToken
         $stmt->execute($params);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function listByTicket(int $ticketId, ?string $purpose = null): array
+    {
+        $sql = 'SELECT id, purpose, ticket_id, email, viewer_role, created_by, expires_at, revoked_at, used_at, created_at
+                FROM access_tokens
+                WHERE ticket_id = :ticket_id';
+        $params = ['ticket_id' => $ticketId];
+        if ($purpose !== null) {
+            $sql .= ' AND purpose = :purpose';
+            $params['purpose'] = $purpose;
+        }
+        $sql .= ' ORDER BY created_at DESC, id DESC';
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
     }
 
     public function revoke(int $id): void

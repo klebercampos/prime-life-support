@@ -12,6 +12,7 @@ require_once dirname(__DIR__) . '/config/database.php';
 use App\Controllers\AdminController;
 use App\Controllers\AuthController;
 use App\Controllers\FileController;
+use App\Controllers\OrganizationController;
 use App\Controllers\RmaController;
 use App\Controllers\TicketController;
 use App\Helpers\Auth;
@@ -29,6 +30,7 @@ $admin = new AdminController($pdo, $config, $auth);
 $rma = new RmaController($pdo, $config, $auth);
 $authController = new AuthController($pdo, $config, $auth);
 $files = new FileController($pdo, $config, $auth);
+$organizations = new OrganizationController($pdo, $config, $auth);
 
 switch ($route) {
     case '':
@@ -147,6 +149,77 @@ switch ($route) {
             redirect('/?route=admin/users');
         }
         $authController->updateUser();
+        break;
+
+    case 'admin/organizations':
+        $organizations->index();
+        break;
+
+    case 'admin/organizations/view':
+        $organizations->show();
+        break;
+
+    case 'admin/organizations/store':
+        if ($method !== 'POST') {
+            redirect('/?route=admin/organizations');
+        }
+        $organizations->store();
+        break;
+
+    case 'admin/organizations/update':
+        if ($method !== 'POST') {
+            redirect('/?route=admin/organizations');
+        }
+        $organizations->update();
+        break;
+
+    case 'admin/organizations/contact':
+        if ($method !== 'POST') {
+            redirect('/?route=admin/organizations');
+        }
+        $organizations->storeContact();
+        break;
+
+    case 'admin/organizations/attach-user':
+        if ($method !== 'POST') {
+            redirect('/?route=admin/organizations');
+        }
+        $organizations->attachUser();
+        break;
+
+    case 'admin/organizations/detach-user':
+        if ($method !== 'POST') {
+            redirect('/?route=admin/organizations');
+        }
+        $organizations->detachUser();
+        break;
+
+    case 'admin/participant/add':
+        if ($method !== 'POST') {
+            redirect('/?route=admin');
+        }
+        $admin->addParticipant();
+        break;
+
+    case 'admin/participant/remove':
+        if ($method !== 'POST') {
+            redirect('/?route=admin');
+        }
+        $admin->removeParticipant();
+        break;
+
+    case 'admin/invite':
+        if ($method !== 'POST') {
+            redirect('/?route=admin');
+        }
+        $admin->createInvite();
+        break;
+
+    case 'admin/invite/revoke':
+        if ($method !== 'POST') {
+            redirect('/?route=admin');
+        }
+        $admin->revokeInvite();
         break;
 
     case 'rma/create':

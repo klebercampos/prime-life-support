@@ -6,7 +6,12 @@ namespace App\Controllers;
 
 use App\Helpers\Auth;
 use App\Helpers\FileStorage;
+use App\Helpers\Visibility;
 use App\Models\AccessToken;
+use App\Models\Organization;
+use App\Models\OrganizationUser;
+use App\Models\Ticket;
+use App\Models\TicketParticipant;
 use PDO;
 
 final class FileController
@@ -33,15 +38,24 @@ final class FileController
         }
 
         $ticketId = (int) $attachment['ticket_id'];
+        $visibility = (string) ($attachment['visibility'] ?? Visibility::ALL_PARTICIPANTS);
         $allowed = false;
 
         if ($this->auth->check() && $this->auth->hasRole([Auth::ROLE_ADMIN, Auth::ROLE_AGENT])) {
             $allowed = true;
         }
 
-        // Client session granted after successful track lookup
-        if (!$allowed && $this->hasTicketSessionAccess($ticketId)) {
-            if (($attachment['visibility'] ?? 'ALL_PARTICIPANTS') !== 'PRIVATE_INTERNAL') {
+        if (!$allowed && $this->auth->check() && $this->auth->hasRole([Auth::ROLE_DISTRIBUTOR])) {
+            if ($this->distributorCanAccessTicket($ticketId)
+                && Visibility::canView($visibility, 'distributor')) {
+                $allowed = true;
+            }
+        }
+
+        // Client session granted after successful track lookup / invite
+        if (!$allowed) {
+            $viewer = ticket_access_viewer($ticketId);
+            if ($viewer !== null && Visibility::canView($visibility, $viewer)) {
                 $allowed = true;
             }
         }
@@ -51,8 +65,10 @@ final class FileController
             $row = $tokenModel->findValid($token);
             if ($row !== null) {
                 $matchesAttachment = (int) ($row['attachment_id'] ?? 0) === $id
-                    || ((int) ($row['ticket_id'] ?? 0) === $ticketId && ($row['purpose'] ?? '') === 'ticket_access');
-                if ($matchesAttachment && ($attachment['visibility'] ?? 'ALL_PARTICIPANTS') !== 'PRIVATE_INTERNAL') {
+                    || ((int) ($row['ticket_id'] ?? 0) === $ticketId
+                        && in_array(($row['purpose'] ?? ''), ['ticket_access', 'invite'], true));
+                $viewer = (string) ($row['viewer_role'] ?? 'end_customer');
+                if ($matchesAttachment && Visibility::canView($visibility, $viewer)) {
                     $allowed = true;
                     $tokenModel->markUsed((int) $row['id']);
                 }
@@ -89,16 +105,38 @@ final class FileController
         exit;
     }
 
-    private function hasTicketSessionAccess(int $ticketId): bool
+    private function distributorCanAccessTicket(int $ticketId): bool
     {
-        if (session_status() !== PHP_SESSION_ACTIVE) {
-            session_start();
-        }
-        $access = $_SESSION['ticket_access'][$ticketId] ?? null;
-        if (!is_array($access)) {
+        $user = $this->auth->user();
+        if ($user === null) {
             return false;
         }
-        $expires = (int) ($access['expires'] ?? 0);
-        return $expires > time();
+        $ticket = (new Ticket($this->db))->findById($ticketId);
+        if ($ticket === null) {
+            return false;
+        }
+
+        $orgLinks = (new OrganizationUser($this->db))->listByUser((int) $user['id']);
+        $orgIds = [];
+        foreach ($orgLinks as $link) {
+            if (($link['organization_type'] ?? '') === Organization::TYPE_DISTRIBUTOR) {
+                $orgIds[] = (int) $link['organization_id'];
+            }
+        }
+        if ($orgIds === []) {
+            return false;
+        }
+        if (!empty($ticket['distributor_organization_id'])
+            && in_array((int) $ticket['distributor_organization_id'], $orgIds, true)) {
+            return true;
+        }
+        foreach ((new TicketParticipant($this->db))->listByTicket($ticketId) as $p) {
+            if (($p['participant_role'] ?? '') === 'distributor'
+                && !empty($p['can_view'])
+                && in_array((int) $p['organization_id'], $orgIds, true)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
