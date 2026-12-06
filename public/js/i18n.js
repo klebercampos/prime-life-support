@@ -389,6 +389,7 @@
 
       // Footer
       'footer.rights': 'Todos os direitos reservados.',
+      'footer.version': 'Versão',
       'footer.support': 'Suporte',
       'footer.address': '5550 Glades Rd, Boca Raton, FL 33431, Suite 300',
     },
@@ -765,6 +766,7 @@
       'rma.status.cancelled': 'Cancelled',
 
       'footer.rights': 'All rights reserved.',
+      'footer.version': 'Version',
       'footer.support': 'Support',
       'footer.address': '5550 Glades Rd, Boca Raton, FL 33431, Suite 300',
     },

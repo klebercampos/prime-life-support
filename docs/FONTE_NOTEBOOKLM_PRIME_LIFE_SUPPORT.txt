@@ -1,0 +1,130 @@
+PRIME LIFE SCIENCE SUPPORT & RMA PORTAL
+Descrição do sistema e do fluxo de atendimento
+
+1. VISÃO GERAL
+
+O Prime Life Science Support & RMA Portal é o sistema da Prime Life Science Corp. para abrir, acompanhar, atribuir e comunicar chamados de suporte. Opcionalmente, permite emitir um RMA REV-01 (documento de devolução, reparo, crédito ou troca) e notifica os participantes por e-mail.
+
+O sistema foi construído em PHP 8 com arquitetura MVC e banco MySQL, com ponto de entrada em public/index.php. Os anexos ficam em armazenamento privado, os e-mails passam por uma fila com envio via SMTP e a interface é bilíngue (pt-BR e en-US).
+
+2. PAPÉIS E PERMISSÕES
+
+Cliente final: abre e acompanha chamados pelo portal público, usando o protocolo e o e-mail ou um link de convite com token.
+
+Distribuidor: pode abrir chamados em nome de clientes finais e acessar um portal limitado, onde vê apenas os chamados da sua organização ou nos quais participa. Suas respostas têm sempre visibilidade DISTRIBUTOR. Não gerencia usuários, não emite RMA e não altera configurações de notificação.
+
+Atendente (agent): equipe interna da Prime. Trata chamados, responde, altera status, assume chamados e emite RMA.
+
+Administrador: faz tudo o que o atendente faz e, além disso, gerencia usuários e as configurações de notificação.
+
+Sistema: gera o protocolo, registra o histórico e os eventos, enfileira e-mails, aplica as regras de visibilidade e garante a concorrência no claim.
+
+3. OBJETOS PRINCIPAIS
+
+Chamado: possui um protocolo público no formato PLS- seguido de 10 caracteres aleatórios. O formato antigo PLS-AAAA-NNNN continua válido.
+
+Organizações: existem três tipos: Prime, Distribuidor e Cliente final. As organizações são cadastradas no sistema; a Nikon é apenas um dado inicial (seed) e não está fixada no código.
+
+Contatos e participantes: pessoas vinculadas a um chamado.
+
+Mensagens e anexos: cada um possui um nível de visibilidade.
+
+Convites de acesso: links com token, que podem ser revogados.
+
+Atribuição: o chamado guarda o ID e o nome do responsável. Se estiver sem responsável, pode ser assumido por um atendente por meio de uma operação atômica.
+
+RMA REV-01: aceita vários itens, guarda um snapshot dos dados no momento da emissão, tem versões e revisões e possui ciclo de vida próprio. Fechar o chamado não fecha automaticamente um RMA aberto.
+
+Notificações: ficam em uma fila de saída (notification_outbox) com registro de tentativas.
+
+4. STATUS DO CHAMADO
+
+Os status são: Aberto, Em Análise, Aguardando Informações, Aguardando Envio RMA, Concluído e Cancelado.
+
+Concluído e Cancelado são status de encerramento. Ao encerrar, o sistema registra a data e hora (closed_at) e quem encerrou (closed_by).
+
+5. NÍVEIS DE VISIBILIDADE
+
+A visibilidade vale para mensagens, anexos e eventos.
+
+PRIVATE_INTERNAL: visível apenas para a equipe Prime. Nunca é enviado por e-mail a clientes ou distribuidores.
+
+DISTRIBUTOR: visível para a Prime e para o distribuidor.
+
+END_CUSTOMER: visível para a Prime e para o cliente final.
+
+ALL_PARTICIPANTS: visível para todos os participantes autorizados.
+
+6. CANAIS DE ABERTURA
+
+Um chamado pode ser aberto por três canais: end_customer (cliente final), distributor (distribuidor) e prime (equipe interna).
+
+7. FLUXO DE ATENDIMENTO
+
+7.1 Abertura do chamado
+
+O solicitante abre o chamado no formulário público (ticket/create) e escolhe o canal. O sistema cria o cliente, o produto e o chamado, com status Aberto, sem responsável e com is_notified igual a 0.
+
+Em seguida, o sistema gera o protocolo, cria a mensagem inicial, salva os anexos opcionais, sincroniza organizações e participantes, registra o evento "opened" e cria o token de convite do cliente final.
+
+Depois que a transação é confirmada no banco, o serviço de notificação enfileira três e-mails: a confirmação para o solicitante, o link de acesso (convite) e um aviso interno de novo chamado para todos os usuários ativos admin e agent.
+
+O chamado aparece na fila de Novos do painel administrativo até que alguém da equipe o abra; nesse momento, o indicador is_notified é limpo. O solicitante vê uma página de recibo.
+
+7.2 Acompanhamento e comunicação externa
+
+O participante acompanha o chamado em ticket/track, informando protocolo e e-mail ou usando o token de convite. Ele vê uma linha do tempo filtrada pelo seu nível de visibilidade.
+
+Pode enviar mensagens e anexos, com visibilidade ALL_PARTICIPANTS ou DISTRIBUTOR, conforme quem está escrevendo. O sistema registra a mensagem e o evento e marca o chamado novamente como novo (is_notified igual a 0).
+
+Os destinatários são definidos pela visibilidade: o atendente responsável tem preferência; se não houver, a equipe é avisada; clientes e distribuidores recebem conforme seus convites e participação. Anexos visíveis externamente geram notificação de anexo; anexos PRIVATE_INTERNAL nunca notificam externos.
+
+7.3 Tratamento interno (admin e agent)
+
+O usuário faz login em auth/login e chega ao painel, com filas, filtros e métricas. Depois, abre o detalhe do chamado.
+
+Atribuir: admin ou agent escolhe um responsável da equipe. O sistema registra o evento no histórico e envia e-mail apenas ao responsável, sem avisar externos sem necessidade.
+
+Assumir (claim): se o chamado não tem responsável, um atendente pode assumi-lo. A operação é atômica; se dois atendentes tentarem ao mesmo tempo, o segundo falha com um conflito. Quem assumiu recebe um e-mail de confirmação.
+
+Reatribuição: o responsável anterior é avisado da transferência e o novo responsável também é notificado.
+
+Resposta: o atendente escolhe a visibilidade. Se for PRIVATE_INTERNAL, funciona como nota interna, visível só à equipe. Nas demais visibilidades, os participantes correspondentes são notificados. A primeira resposta externa de um atendente pode assumir automaticamente o chamado, se ele estiver sem responsável.
+
+Mudança de status: os participantes são notificados. Há modelos de e-mail especiais para Aguardando Informações (solicitação de informação) e para Concluído e Cancelado (encerramento, com registro de quem encerrou e quando).
+
+Participantes e convites: a equipe gerencia os participantes e cria ou revoga convites, que enviam e-mails.
+
+7.4 Portal do distribuidor
+
+O usuário distribuidor faz login e fica vinculado a uma ou mais organizações distribuidoras. Vê apenas os chamados da sua organização ou nos quais participa. Pode responder com visibilidade forçada para DISTRIBUTOR.
+
+7.5 Ramo RMA (processo paralelo e opcional)
+
+Partindo de um chamado, a equipe Prime cria o RMA (rma/create e store). Escolhe a organização da empresa, inclui vários itens e o sistema grava um snapshot dos dados no momento da emissão.
+
+O layout REV-01 pode ser impresso ou gerado em PDF. O ciclo de vida do RMA inclui envio, recebimento, avaliação, troca ou crédito e fechamento ou cancelamento do RMA.
+
+Uma revisão cria uma nova versão, sem sobrescrever a anterior. O chamado pode ir para Aguardando Envio RMA, mas o encerramento do chamado não força o encerramento do RMA. Os dois fluxos terminam de forma independente.
+
+7.6 Notificações e modo de homologação
+
+Os eventos são enfileirados em notification_outbox, com eliminação de duplicados, novas tentativas e registro de cada tentativa. Um worker (CLI) ou o processamento logo após o enfileiramento entrega as mensagens por SMTP, ou grava em log local como alternativa.
+
+A tela admin/notifications permite habilitar e desabilitar notificações, ativar o modo de homologação com lista de e-mails permitidos (allowlist), ver o histórico e as falhas, reenviar manualmente e processar a fila.
+
+No modo de homologação, os e-mails são redirecionados para endereços de teste e marcados com [TESTE]. O destinatário original continua registrado, e o sistema nunca envia por engano a clientes reais.
+
+7.7 Funções de apoio à operação
+
+Histórico de equipamento por número de série; exportação em CSV para admin e agent; administração de organizações, contatos e usuários; download de anexos privados com verificação de autorização.
+
+8. DECISÕES E REGRAS IMPORTANTES
+
+O chamado está autenticado? Qual é o papel do usuário? O chamado está sem responsável? A visibilidade é interna? O status é de encerramento? É preciso emitir RMA?
+
+O claim concorrente é atômico, e apenas um atendente consegue assumir o chamado. Conteúdo PRIVATE_INTERNAL nunca vaza para clientes ou distribuidores. Fechar um chamado não fecha o RMA. Em homologação, nenhum e-mail real é enviado a clientes.
+
+9. ESTADOS FINAIS
+
+O chamado termina em Concluído ou Cancelado. O RMA termina em fechado ou cancelado, de forma independente do chamado. Aguardando Informações e Aguardando Envio RMA são estados de espera, em que o chamado depende de uma ação externa.

@@ -9,6 +9,22 @@ $copyrightName = rtrim($companyName, '.');
 $companyEmail = $company['email'] ?? 'support@primelifescience.com';
 $companyPhone = $company['phone'] ?? '346 6260672';
 $phoneHref = preg_replace('/[^\d+]/', '', $companyPhone) ?? '';
+
+if (!isset($authUser)) {
+    $authUser = $_SESSION['auth_user'] ?? null;
+}
+$showAppVersion = is_array($authUser)
+    && in_array((string) ($authUser['role'] ?? ''), ['admin', 'agent'], true);
+$appVersion = null;
+if ($showAppVersion) {
+    $versionPath = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'VERSION';
+    if (is_readable($versionPath)) {
+        $appVersion = trim((string) file_get_contents($versionPath));
+        if ($appVersion === '') {
+            $appVersion = null;
+        }
+    }
+}
 ?>
 </main>
 <footer class="site-footer">
@@ -39,6 +55,12 @@ $phoneHref = preg_replace('/[^\d+]/', '', $companyPhone) ?? '';
                 <p><a class="site-footer__phone" href="tel:<?= htmlspecialchars($phoneHref, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($companyPhone, ENT_QUOTES, 'UTF-8') ?></a></p>
             <?php endif; ?>
             <p class="site-footer__fine">&copy; <?= $year ?> <?= htmlspecialchars($copyrightName, ENT_QUOTES, 'UTF-8') ?>. <span data-i18n="footer.rights">Todos os direitos reservados.</span></p>
+            <?php if ($showAppVersion && $appVersion !== null): ?>
+                <p class="site-footer__fine">
+                    <span data-i18n="footer.version">Versão</span>
+                    <?= htmlspecialchars($appVersion, ENT_QUOTES, 'UTF-8') ?>
+                </p>
+            <?php endif; ?>
         </div>
     </div>
 </footer>
