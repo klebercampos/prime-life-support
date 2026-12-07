@@ -72,7 +72,7 @@ foreach ($items as $it) {
             <div class="rma-doc__contacts">
                 <p><span data-i18n="client.email">E-mail</span>: support@primelifescience.com</p>
                 <p><span data-i18n="rma.attention">Attention</span>: <?= e((string) ($rma['attention_to'] ?: ($company['attention'] ?? 'Decio Júnior'))) ?></p>
-                <p><span data-i18n="client.phone">Phone</span>: 346 6260672</p>
+                <p><span data-i18n="client.phone">Phone</span>: <?= e(format_phone('346 6260672')) ?></p>
             </div>
         </header>
 
@@ -90,19 +90,20 @@ foreach ($items as $it) {
                 </div>
                 <div>
                     <span class="rma-doc__label" data-i18n="rma.date_issued">Date RMA Issued</span>
-                    <span class="rma-doc__value"><?= e((string) $rma['date_issued']) ?></span>
+                    <span class="rma-doc__value"><?= e(format_date((string) ($rma['date_issued'] ?? ''), 'date')) ?></span>
                 </div>
                 <div>
                     <span class="rma-doc__label" data-i18n="rma.processed_by">Processed By</span>
                     <span class="rma-doc__value"><?= e((string) $rma['processed_by']) ?></span>
                 </div>
                 <div>
-                    <span class="rma-doc__label" data-i18n="rma.item_returned">Item Returned (Yes/No)</span>
-                    <span class="rma-doc__value"><?= e((string) $rma['item_returned']) ?></span>
+                    <span class="rma-doc__label" data-i18n="rma.item_returned">Item Returned</span>
+                    <?php $returnedKey = ((string) ($rma['item_returned'] ?? '')) === 'Yes' ? 'common.yes' : 'common.no'; ?>
+                    <span class="rma-doc__value" data-i18n="<?= e($returnedKey) ?>"><?= e(__($returnedKey)) ?></span>
                 </div>
                 <div>
                     <span class="rma-doc__label" data-i18n="rma.date_received">Date Received</span>
-                    <span class="rma-doc__value"><?= e((string) ($rma['date_received'] ?: '—')) ?></span>
+                    <span class="rma-doc__value"><?= ($rma['date_received'] ?? '') !== '' ? e(format_date($rma['date_received'], 'date')) : '—' ?></span>
                 </div>
             </div>
         </section>
@@ -175,11 +176,7 @@ foreach ($items as $it) {
                 </div>
                 <div>
                     <span class="rma-doc__label" data-i18n="client.phone">Phone</span>
-                    <span class="rma-doc__value"><?= e((string) $rma['phone']) ?></span>
-                </div>
-                <div>
-                    <span class="rma-doc__label" data-i18n="client.fax">Fax</span>
-                    <span class="rma-doc__value"><?= e((string) ($rma['fax'] ?: '—')) ?></span>
+                    <span class="rma-doc__value"><?= e(format_phone((string) $rma['phone'])) ?></span>
                 </div>
             </div>
         </section>
@@ -229,8 +226,9 @@ foreach ($items as $it) {
             <h2 data-i18n="rma.office_use">For Office Use Only</h2>
             <div class="rma-doc__grid rma-doc__grid--3">
                 <div>
-                    <span class="rma-doc__label" data-i18n="rma.credit_issued">Credit Issued (Yes/No)</span>
-                    <span class="rma-doc__value"><?= e((string) $rma['credit_issued']) ?></span>
+                    <span class="rma-doc__label" data-i18n="rma.credit_issued">Credit Issued</span>
+                    <?php $creditKey = ((string) ($rma['credit_issued'] ?? '')) === 'Yes' ? 'common.yes' : 'common.no'; ?>
+                    <span class="rma-doc__value" data-i18n="<?= e($creditKey) ?>"><?= e(__($creditKey)) ?></span>
                 </div>
                 <div>
                     <span class="rma-doc__label" data-i18n="rma.credit_amount">Credit Amount</span>
@@ -242,7 +240,7 @@ foreach ($items as $it) {
                 </div>
                 <div>
                     <span class="rma-doc__label" data-i18n="rma.credit_date_issued">Credit Date Issued</span>
-                    <span class="rma-doc__value"><?= e((string) (($rma['credit_date_issued'] ?? '') ?: '—')) ?></span>
+                    <span class="rma-doc__value"><?= ($rma['credit_date_issued'] ?? '') !== '' ? e(format_date($rma['credit_date_issued'], 'date')) : '—' ?></span>
                 </div>
                 <div>
                     <span class="rma-doc__label" data-i18n="rma.issued_by">Issued By</span>
@@ -250,7 +248,7 @@ foreach ($items as $it) {
                 </div>
                 <div>
                     <span class="rma-doc__label" data-i18n="common.status">Status</span>
-                    <span class="rma-doc__value"><?= e((string) ($rma['status'] ?? 'issued')) ?></span>
+                    <span class="rma-doc__value" data-i18n="rma.status.<?= e((string) ($rma['status'] ?? 'issued')) ?>"><?= e(__('rma.status.' . (string) ($rma['status'] ?? 'issued'))) ?></span>
                 </div>
                 <div class="rma-span-3">
                     <span class="rma-doc__label" data-i18n="rma.financial_comments">Financial Comments</span>
@@ -270,7 +268,7 @@ foreach ($items as $it) {
                             <a class="link font-mono" href="/?route=rma/print&amp;id=<?= (int) $ver['id'] ?>">
                                 <?= e((string) $ver['rma_number']) ?> · v<?= (int) $ver['version'] ?>
                             </a>
-                            — <?= e((string) $ver['date_issued']) ?>
+                            — <?= e(format_date((string) ($ver['date_issued'] ?? ''), 'date')) ?>
                             <?php if (!empty($ver['revision_reason'])): ?>
                                 · <?= e((string) $ver['revision_reason']) ?>
                             <?php endif; ?>
@@ -296,8 +294,8 @@ foreach ($items as $it) {
                 <label class="block">
                     <span class="mb-1 block text-sm font-medium" data-i18n="rma.item_returned">Item Returned</span>
                     <select name="item_returned" class="form-input">
-                        <option value="No" <?= ($rma['item_returned'] ?? '') === 'No' ? 'selected' : '' ?>>No</option>
-                        <option value="Yes" <?= ($rma['item_returned'] ?? '') === 'Yes' ? 'selected' : '' ?>>Yes</option>
+                        <option value="No" <?= ($rma['item_returned'] ?? '') === 'No' ? 'selected' : '' ?> data-i18n="common.no"><?= e(__('common.no')) ?></option>
+                        <option value="Yes" <?= ($rma['item_returned'] ?? '') === 'Yes' ? 'selected' : '' ?> data-i18n="common.yes"><?= e(__('common.yes')) ?></option>
                     </select>
                 </label>
                 <label class="block">
@@ -323,8 +321,8 @@ foreach ($items as $it) {
                 <label class="block">
                     <span class="mb-1 block text-sm font-medium" data-i18n="rma.credit_issued">Credit Issued</span>
                     <select name="credit_issued" class="form-input">
-                        <option value="No" <?= ($rma['credit_issued'] ?? '') === 'No' ? 'selected' : '' ?>>No</option>
-                        <option value="Yes" <?= ($rma['credit_issued'] ?? '') === 'Yes' ? 'selected' : '' ?>>Yes</option>
+                        <option value="No" <?= ($rma['credit_issued'] ?? '') === 'No' ? 'selected' : '' ?> data-i18n="common.no"><?= e(__('common.no')) ?></option>
+                        <option value="Yes" <?= ($rma['credit_issued'] ?? '') === 'Yes' ? 'selected' : '' ?> data-i18n="common.yes"><?= e(__('common.yes')) ?></option>
                     </select>
                 </label>
                 <label class="block">

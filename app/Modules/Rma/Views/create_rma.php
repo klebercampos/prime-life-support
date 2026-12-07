@@ -65,7 +65,7 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
                         <a class="link font-mono" href="/?route=rma/print&amp;id=<?= (int) $row['id'] ?>">
                             RMA <?= e((string) $row['rma_number']) ?>
                         </a>
-                        — <?= e((string) $row['date_issued']) ?> / <?= e((string) ($row['status'] ?? $row['action_required'])) ?>
+                        — <?= e(format_date((string) $row['date_issued'], 'date')) ?> / <span data-i18n="rma.status.<?= e((string) ($row['status'] ?? 'issued')) ?>"><?= e(__('rma.status.' . (string) ($row['status'] ?? 'issued'))) ?></span>
                         <?php if (!empty($row['version'])): ?> v<?= (int) $row['version'] ?><?php endif; ?>
                     </li>
                 <?php endforeach; ?>
@@ -99,7 +99,6 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
                             data-account="<?= e((string) ($org['account_number'] ?? '')) ?>"
                             data-email="<?= e((string) ($org['email'] ?? '')) ?>"
                             data-phone="<?= e((string) ($org['phone'] ?? '')) ?>"
-                            data-fax="<?= e((string) ($org['fax'] ?? '')) ?>"
                             data-address="<?= e((string) ($org['address'] ?? '')) ?>"
                             data-city="<?= e((string) ($org['city'] ?? '')) ?>"
                             data-state="<?= e((string) ($org['state'] ?? '')) ?>"
@@ -128,7 +127,7 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
                 </label>
                 <label class="block">
                     <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.phone">Phone</span>
-                    <input name="snapshot_phone" id="snapshot_phone" class="form-input" value="<?= $val('phone', (string) $ticket['phone']) ?>">
+                    <input name="snapshot_phone" id="snapshot_phone" class="form-input" inputmode="tel" autocomplete="tel" placeholder="+55 11 99999-9999" data-i18n="client.phone_placeholder" data-i18n-attr="placeholder" value="<?= $val('phone', (string) $ticket['phone']) ?>">
                 </label>
                 <label class="block sm:col-span-2 lg:col-span-3">
                     <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.ship_to_address">Ship To Address</span>
@@ -145,10 +144,6 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
                 <label class="block">
                     <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.zip_code">Zip Code</span>
                     <input name="snapshot_zip_code" id="snapshot_zip_code" class="form-input" value="<?= $val('zip_code', (string) $ticket['zip_code']) ?>">
-                </label>
-                <label class="block">
-                    <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.fax">Fax</span>
-                    <input name="snapshot_fax" id="snapshot_fax" class="form-input" value="<?= $val('fax', (string) ($ticket['fax'] ?? '')) ?>">
                 </label>
             </div>
         </fieldset>
@@ -241,8 +236,8 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
             <label class="block">
                 <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.item_returned">Item Returned</span>
                 <select name="item_returned" class="form-input">
-                    <option value="No" <?= ($old['item_returned'] ?? 'No') === 'No' ? 'selected' : '' ?>>No</option>
-                    <option value="Yes" <?= ($old['item_returned'] ?? '') === 'Yes' ? 'selected' : '' ?>>Yes</option>
+                    <option value="No" <?= ($old['item_returned'] ?? 'No') === 'No' ? 'selected' : '' ?> data-i18n="common.no"><?= e(__('common.no')) ?></option>
+                    <option value="Yes" <?= ($old['item_returned'] ?? '') === 'Yes' ? 'selected' : '' ?> data-i18n="common.yes"><?= e(__('common.yes')) ?></option>
                 </select>
             </label>
             <label class="block">
@@ -252,8 +247,8 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
             <label class="block">
                 <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.credit_issued">Credit Issued</span>
                 <select name="credit_issued" class="form-input">
-                    <option value="No" <?= ($old['credit_issued'] ?? 'No') === 'No' ? 'selected' : '' ?>>No</option>
-                    <option value="Yes" <?= ($old['credit_issued'] ?? '') === 'Yes' ? 'selected' : '' ?>>Yes</option>
+                    <option value="No" <?= ($old['credit_issued'] ?? 'No') === 'No' ? 'selected' : '' ?> data-i18n="common.no"><?= e(__('common.no')) ?></option>
+                    <option value="Yes" <?= ($old['credit_issued'] ?? '') === 'Yes' ? 'selected' : '' ?> data-i18n="common.yes"><?= e(__('common.yes')) ?></option>
                 </select>
             </label>
             <label class="block">
@@ -334,7 +329,6 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
     account: <?= json_encode((string) ($ticket['account_number'] ?? ''), JSON_UNESCAPED_UNICODE) ?>,
     email: <?= json_encode((string) $ticket['email'], JSON_UNESCAPED_UNICODE) ?>,
     phone: <?= json_encode((string) $ticket['phone'], JSON_UNESCAPED_UNICODE) ?>,
-    fax: <?= json_encode((string) ($ticket['fax'] ?? ''), JSON_UNESCAPED_UNICODE) ?>,
     address: <?= json_encode((string) $ticket['address'], JSON_UNESCAPED_UNICODE) ?>,
     city: <?= json_encode((string) $ticket['city'], JSON_UNESCAPED_UNICODE) ?>,
     state: <?= json_encode((string) $ticket['state'], JSON_UNESCAPED_UNICODE) ?>,
@@ -346,7 +340,6 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
       snapshot_account_number: 'account',
       snapshot_email: 'email',
       snapshot_phone: 'phone',
-      snapshot_fax: 'fax',
       snapshot_address: 'address',
       snapshot_city: 'city',
       snapshot_state: 'state',
@@ -357,7 +350,6 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
       account: opt.getAttribute('data-account') || '',
       email: opt.getAttribute('data-email') || '',
       phone: opt.getAttribute('data-phone') || '',
-      fax: opt.getAttribute('data-fax') || '',
       address: opt.getAttribute('data-address') || '',
       city: opt.getAttribute('data-city') || '',
       state: opt.getAttribute('data-state') || '',

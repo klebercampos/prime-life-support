@@ -49,7 +49,9 @@ final class DashboardMetrics
             'stale_count' => $this->countStale($staleDays),
             'new_count' => $this->scalar('SELECT COUNT(*) FROM tickets WHERE is_notified = 0'),
             'open_count' => $this->scalar(
-                "SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Concluído','Cancelado')"
+                "SELECT COUNT(*) FROM tickets
+                 WHERE (status_code IS NULL OR status_code NOT IN ('closed','unverified'))
+                   AND (status_code IS NOT NULL OR status NOT IN ('Concluído','Cancelado'))"
             ),
             'rma_queue_count' => $this->countRmaQueue(),
             'avg_first_response_hours' => $this->avgFirstResponseHours(),
@@ -65,7 +67,10 @@ final class DashboardMetrics
         $days = max(1, $days);
         $stmt = $this->db->query(
             "SELECT COUNT(*) FROM tickets
-             WHERE status NOT IN ('Concluído','Cancelado')
+             WHERE (
+                (status_code IS NOT NULL AND status_code NOT IN ('closed','unverified'))
+                OR (status_code IS NULL AND status NOT IN ('Concluído','Cancelado'))
+             )
                AND updated_at < (NOW() - INTERVAL {$days} DAY)"
         );
         return (int) $stmt->fetchColumn();
@@ -77,7 +82,7 @@ final class DashboardMetrics
             "SELECT COUNT(DISTINCT t.id)
              FROM tickets t
              LEFT JOIN rma_records r ON r.ticket_id = t.id
-             WHERE t.status = 'Aguardando Envio RMA' OR r.id IS NOT NULL"
+             WHERE t.status_code = 'in_progress' OR t.status = 'Aguardando Envio RMA' OR r.id IS NOT NULL"
         );
     }
 
@@ -99,21 +104,33 @@ final class DashboardMetrics
 
     public function avgCompletionHours(): ?float
     {
-        $sql = "SELECT AVG(diff_hours) FROM (
-                    SELECT TIMESTAMPDIFF(
-                        HOUR,
-                        t.created_at,
-                        COALESCE((
-                            SELECT MIN(e.created_at)
-                            FROM ticket_events e
-                            WHERE e.ticket_id = t.id
-                              AND e.event_type = 'status_changed'
-                              AND e.summary LIKE '%→ Concluído%'
-                        ), t.updated_at)
-                    ) AS diff_hours
-                    FROM tickets t
-                    WHERE t.status = 'Concluído'
-                ) x";
+        $sql = <<<'SQL'
+            SELECT AVG(diff_hours) FROM (
+                SELECT TIMESTAMPDIFF(
+                    HOUR,
+                    t.created_at,
+                    COALESCE((
+                        SELECT MIN(e.created_at)
+                        FROM ticket_events e
+                        WHERE e.ticket_id = t.id
+                          AND e.event_type = 'status_changed'
+                          AND (
+                            e.summary LIKE '%→ Concluído%'
+                            OR JSON_UNQUOTE(JSON_EXTRACT(e.meta_json, '$.to')) IN ('closed', 'Concluído')
+                            OR JSON_UNQUOTE(JSON_EXTRACT(e.meta_json, '$.legacy_summary')) LIKE '%→ Concluído%'
+                          )
+                          AND (
+                            JSON_EXTRACT(e.meta_json, '$.close_reason') IS NULL
+                            OR JSON_UNQUOTE(JSON_EXTRACT(e.meta_json, '$.close_reason')) = 'completed'
+                            OR e.summary LIKE '%→ Concluído%'
+                          )
+                    ), t.updated_at)
+                ) AS diff_hours
+                FROM tickets t
+                WHERE t.status = 'Concluído'
+                   OR (t.status_code = 'closed' AND (t.close_reason IS NULL OR t.close_reason = 'completed'))
+            ) x
+            SQL;
         $value = $this->db->query($sql)->fetchColumn();
         if ($value === false || $value === null) {
             return null;
@@ -170,11 +187,11 @@ final class DashboardMetrics
     public function criteriaText(int $staleDays = 7): array
     {
         return [
-            'stale' => "Chamados abertos sem atualização há mais de {$staleDays} dias (updated_at).",
-            'first_response' => 'Média de horas entre abertura e a 1ª mensagem AGENT.',
-            'completion' => 'Média de horas até Concluído (evento status_changed ou updated_at).',
-            'by_org' => 'Contagem de chamados agrupados pela organização vinculada.',
-            'rma_queue' => 'Status Aguardando Envio RMA ou com RMA emitido.',
+            'stale' => 'admin.metric_criteria.stale',
+            'first_response' => 'admin.metric_criteria.first_response',
+            'completion' => 'admin.metric_criteria.completion',
+            'by_org' => 'admin.metric_criteria.by_org',
+            'rma_queue' => 'admin.metric_criteria.rma_queue',
         ];
     }
 

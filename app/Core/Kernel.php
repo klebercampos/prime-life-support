@@ -45,6 +45,7 @@ final class Kernel
             $root
         );
         self::$instance = $kernel;
+        $kernel->lang->loadDir($root . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'Core' . DIRECTORY_SEPARATOR . 'lang');
         $kernel->modules->load($root . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'Modules', $kernel);
 
         return $kernel;

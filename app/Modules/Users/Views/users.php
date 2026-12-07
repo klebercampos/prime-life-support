@@ -90,9 +90,9 @@ $errors = $errors ?? [];
                                 </label>
                                 <label class="block">
                                     <select name="role" class="form-input">
-                                        <option value="agent" <?= $u['role'] === 'agent' ? 'selected' : '' ?>>agent</option>
-                                        <option value="admin" <?= $u['role'] === 'admin' ? 'selected' : '' ?>>admin</option>
-                                        <option value="distributor" <?= $u['role'] === 'distributor' ? 'selected' : '' ?>>distributor</option>
+                                        <option value="agent" <?= $u['role'] === 'agent' ? 'selected' : '' ?> data-i18n="auth.role_agent"><?= e(__('auth.role_agent')) ?></option>
+                                        <option value="admin" <?= $u['role'] === 'admin' ? 'selected' : '' ?> data-i18n="auth.role_admin"><?= e(__('auth.role_admin')) ?></option>
+                                        <option value="distributor" <?= $u['role'] === 'distributor' ? 'selected' : '' ?> data-i18n="auth.role_distributor"><?= e(__('auth.role_distributor')) ?></option>
                                     </select>
                                 </label>
                                 <label class="flex items-center gap-2 text-sm px-1">

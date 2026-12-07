@@ -69,7 +69,7 @@ $val = static fn(string $key): string => e($old[$key] ?? '');
                 </label>
                 <label class="block">
                     <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.phone">Telefone</span>
-                    <input required name="phone" value="<?= $val('phone') ?>" class="form-input" autocomplete="tel">
+                    <input required name="phone" value="<?= $val('phone') ?>" class="form-input" autocomplete="tel" inputmode="tel" placeholder="+55 11 99999-9999" data-i18n="client.phone_placeholder" data-i18n-attr="placeholder">
                 </label>
                 <label class="block sm:col-span-2">
                     <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.address">Endereço</span>
@@ -86,10 +86,6 @@ $val = static fn(string $key): string => e($old[$key] ?? '');
                 <label class="block">
                     <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.zip_code">CEP / Zip Code</span>
                     <input required name="zip_code" value="<?= $val('zip_code') ?>" class="form-input" autocomplete="postal-code">
-                </label>
-                <label class="block">
-                    <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.fax">Fax</span>
-                    <input name="fax" value="<?= $val('fax') ?>" class="form-input">
                 </label>
             </div>
         </fieldset>

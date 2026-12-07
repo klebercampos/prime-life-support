@@ -192,3 +192,56 @@ if (!function_exists('redact_secrets')) {
         return $text;
     }
 }
+
+if (!function_exists('__')) {
+    /**
+     * @param array<string, scalar|null> $replace
+     */
+    function __(string $key, array $replace = []): string
+    {
+        $kernel = function_exists('app') ? app() : null;
+        $text = $kernel instanceof \App\Core\Kernel ? $kernel->lang->get($key) : $key;
+        foreach ($replace as $name => $value) {
+            $text = str_replace('{' . $name . '}', (string) $value, $text);
+        }
+
+        return $text;
+    }
+}
+
+if (!function_exists('format_date')) {
+    function format_date(mixed $value, string $style = 'datetime'): string
+    {
+        return \App\Core\Format::date($value, $style);
+    }
+}
+
+if (!function_exists('format_phone')) {
+    function format_phone(?string $value): string
+    {
+        return \App\Core\Format::phone($value);
+    }
+}
+
+if (!function_exists('status_code')) {
+    /**
+     * @param array<string, mixed> $row
+     */
+    function status_code(array $row): string
+    {
+        return \App\Modules\Tickets\Services\TicketStatus::codeOf($row);
+    }
+}
+
+if (!function_exists('event_text')) {
+    /**
+     * @param array<string, mixed> $event
+     */
+    function event_text(array $event): string
+    {
+        $kernel = function_exists('app') ? app() : null;
+        $lang = $kernel instanceof \App\Core\Kernel ? $kernel->lang : null;
+
+        return (new \App\Modules\Tickets\Services\EventText($lang))->render($event);
+    }
+}

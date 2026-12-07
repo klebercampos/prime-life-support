@@ -810,7 +810,7 @@
       'rma.revision_reason': 'Reason',
       'rma.create_revision': 'Create revision',
       'rma.status.draft': 'Draft',
-      'rma.status.issued': 'Issued',
+      'rma.status.issued': 'Created',
       'rma.status.awaiting_shipment': 'Awaiting shipment',
       'rma.status.in_transit': 'In transit',
       'rma.status.received': 'Received',
@@ -829,6 +829,12 @@
 
     },
   };
+
+  if (global.PLS_LANG) {
+    Object.keys(global.PLS_LANG).forEach(function (locale) {
+      dictionaries[locale] = Object.assign({}, dictionaries[locale] || {}, global.PLS_LANG[locale]);
+    });
+  }
 
   function setCookie(name, value, days) {
     var expires = '';
@@ -898,10 +904,11 @@
     });
   }
 
-  function setLanguage(lang) {
+  function setLanguage(lang, reload) {
     if (!dictionaries[lang]) {
       lang = 'pt-BR';
     }
+    var previous = I18n.lang;
     I18n.lang = lang;
     try {
       localStorage.setItem(STORAGE_KEY, lang);
@@ -911,6 +918,9 @@
     setCookie(COOKIE_NAME, lang, COOKIE_DAYS);
     applyTranslations(document);
     document.dispatchEvent(new CustomEvent('pls:languagechange', { detail: { lang: lang } }));
+    if (reload && previous !== lang) {
+      window.location.reload();
+    }
   }
 
   var I18n = {
@@ -924,12 +934,17 @@
   global.I18n = I18n;
 
   document.addEventListener('DOMContentLoaded', function () {
+    var htmlLang = document.documentElement.lang === 'en' ? 'en-US' : 'pt-BR';
+    if (I18n.lang !== htmlLang) {
+      setLanguage(I18n.lang, true);
+      return;
+    }
     applyTranslations(document);
 
     document.querySelectorAll('[data-set-lang]').forEach(function (btn) {
       btn.addEventListener('click', function (e) {
         e.preventDefault();
-        setLanguage(btn.getAttribute('data-set-lang'));
+        setLanguage(btn.getAttribute('data-set-lang'), true);
       });
     });
   });

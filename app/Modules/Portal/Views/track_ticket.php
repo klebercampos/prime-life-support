@@ -79,7 +79,8 @@ $tokenValue = e($accessTokenPlain !== '' ? $accessTokenPlain : ($old['token'] ??
                 </div>
                 <div class="text-right">
                     <p class="text-xs uppercase tracking-wide text-slate-500" data-i18n="common.status">Status</p>
-                    <span class="status-pill" data-status="<?= e((string) $ticket['status']) ?>" data-i18n="status.<?= e((string) $ticket['status']) ?>"><?= e((string) $ticket['status']) ?></span>
+                    <?php $ticketCode = status_code($ticket); ?>
+                    <span class="status-pill" data-status="<?= e($ticketCode) ?>" data-i18n="tickets.status.<?= e($ticketCode) ?>"><?= e(__('tickets.status.' . $ticketCode)) ?></span>
                 </div>
             </header>
 
@@ -108,8 +109,8 @@ $tokenValue = e($accessTokenPlain !== '' ? $accessTokenPlain : ($old['token'] ??
                     <ol class="space-y-2 text-sm text-slate-700">
                         <?php foreach ($events as $ev): ?>
                             <li>
-                                <time class="text-xs text-slate-400" datetime="<?= e((string) $ev['created_at']) ?>"><?= e((string) $ev['created_at']) ?></time>
-                                — <?= e((string) $ev['summary']) ?>
+                                <time class="text-xs text-slate-400" title="<?= e(format_date($ev['created_at'] ?? '')) ?>"><?= e(format_date($ev['created_at'] ?? '')) ?></time>
+                                — <?= e(event_text($ev)) ?>
                             </li>
                         <?php endforeach; ?>
                     </ol>
@@ -134,7 +135,7 @@ $tokenValue = e($accessTokenPlain !== '' ? $accessTokenPlain : ($old['token'] ??
                                                 <?= $msg['sender_type'] === 'AGENT' ? 'Atendente' : 'Cliente' ?>
                                             </span>
                                         </span>
-                                        <time datetime="<?= e((string) $msg['created_at']) ?>"><?= e((string) $msg['created_at']) ?></time>
+                                        <time title="<?= e(format_date($msg['created_at'] ?? '')) ?>"><?= e(format_date($msg['created_at'] ?? '')) ?></time>
                                     </div>
                                     <p class="mt-2 whitespace-pre-wrap text-sm text-slate-800"><?= e((string) $msg['message']) ?></p>
                                 </div>
@@ -153,7 +154,7 @@ $tokenValue = e($accessTokenPlain !== '' ? $accessTokenPlain : ($old['token'] ??
                                 <a class="link" href="/?route=file/download&amp;id=<?= (int) $file['id'] ?><?= $tokenValue !== '' ? '&amp;token=' . rawurlencode(html_entity_decode($tokenValue)) : '' ?>" rel="noopener">
                                     <?= e((string) $file['file_name']) ?>
                                 </a>
-                                <span class="text-slate-400">· <?= e((string) $file['uploaded_at']) ?></span>
+                                <span class="text-slate-400">· <time title="<?= e(format_date($file['uploaded_at'] ?? '')) ?>"><?= e(format_date($file['uploaded_at'] ?? '')) ?></time></span>
                             </li>
                         <?php endforeach; ?>
                     </ul>

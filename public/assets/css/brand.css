@@ -514,9 +514,40 @@ h1.page-head {
   color: #0f7a45;
 }
 
-.status-pill[data-status="Cancelado"] {
+.status-pill[data-status="Cancelado"],
+.status-pill[data-status="closed"] {
   background: #eef0f5;
   color: #5c6278;
+}
+
+.status-pill[data-status="open"] {
+  background: #e7efff;
+  color: #1a56d6;
+}
+
+.status-pill[data-status="in_review"] {
+  background: #f8e9f6;
+  color: #bd0997;
+}
+
+.status-pill[data-status="in_progress"] {
+  background: #fff4e5;
+  color: #9a5b00;
+}
+
+.status-pill[data-status="waiting_customer"] {
+  background: #fff8e1;
+  color: #8a5a00;
+}
+
+.status-pill[data-status="resolved"] {
+  background: #e7f7ef;
+  color: #0f7a45;
+}
+
+.status-pill[data-status="unverified"] {
+  background: #f3f4f6;
+  color: #4b5563;
 }
 
 .tag-new {

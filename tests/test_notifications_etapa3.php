@@ -207,7 +207,7 @@ foreach ($hist as $row) {
         $hasInternalA = true;
         assertTrue(str_contains((string) $row['subject'], $protocol), 'Interno contém protocolo');
         assertTrue(str_contains((string) $row['body_html'], 'admin/ticket'), 'Interno contém link');
-        assertTrue(($row['visibility'] ?? '') === 'PRIVATE_INTERNAL', 'Interno PRIVATE_INTERNAL');
+        assertTrue(($row['visibility'] ?? '') === 'internal', 'Interno fica com visibilidade internal');
     }
     if (($row['template_key'] ?? '') === 'ticket_invite') {
         $hasInvite = true;
@@ -255,7 +255,7 @@ foreach ($hist2 as $row) {
     if (($row['template_key'] ?? '') === 'ticket_assigned'
         && ($row['recipient_email'] ?? '') === $agentAEmail) {
         $foundAssign = true;
-        assertTrue(($row['visibility'] ?? '') === 'PRIVATE_INTERNAL', 'Atribuição é interna');
+        assertTrue(($row['visibility'] ?? '') === 'internal', 'Atribuição é interna');
     }
     if (($row['template_key'] ?? '') === 'ticket_assigned'
         && ($row['recipient_email'] ?? '') === "distro.open.{$suffix}@example.com") {

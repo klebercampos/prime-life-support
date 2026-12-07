@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Modules\Tickets\Repositories;
 
 use App\Core\ValueSet;
+use App\Helpers\Visibility;
+use App\Modules\Tickets\Services\TicketStatus;
+use App\Modules\Tickets\Services\TicketStatusMachine;
 use PDO;
 use RuntimeException;
 
@@ -23,6 +26,8 @@ final class Ticket
         'Concluído',
         'Cancelado',
     ];
+
+    public const STATUS_CODES = TicketStatus::TEAM_CODES;
 
     public const AGENTS = [
         'Kleber Campos',
@@ -75,14 +80,18 @@ final class Ticket
         if (!ValueSet::allows('opened_by_channel', $channel)) {
             $channel = 'end_customer';
         }
-        $status = (string) ($data['status'] ?? 'Aberto');
-        ValueSet::assert('ticket_status', $status);
+        $incoming = (string) ($data['status'] ?? 'Aberto');
+        if (!TicketStatus::isKnown($incoming) && !ValueSet::allows('ticket_status', $incoming)) {
+            ValueSet::assert('ticket_status', $incoming);
+        }
+        $parsed = TicketStatus::interpret($incoming);
+        $status = TicketStatus::legacyFromCode($parsed['code'], $parsed['close_reason']);
 
         $stmt = $this->db->prepare(
             'INSERT INTO tickets
-            (protocol, customer_id, product_id, issue_description, status, assigned_to, is_notified, opened_by_channel)
+            (protocol, customer_id, product_id, issue_description, status, status_code, close_reason, assigned_to, is_notified, opened_by_channel)
             VALUES
-            (:protocol, :customer_id, :product_id, :issue_description, :status, :assigned_to, :is_notified, :opened_by_channel)'
+            (:protocol, :customer_id, :product_id, :issue_description, :status, :status_code, :close_reason, :assigned_to, :is_notified, :opened_by_channel)'
         );
 
         $stmt->execute([
@@ -91,6 +100,8 @@ final class Ticket
             'product_id' => $data['product_id'],
             'issue_description' => $data['issue_description'],
             'status' => $status,
+            'status_code' => $parsed['code'],
+            'close_reason' => $parsed['close_reason'],
             'assigned_to' => $data['assigned_to'] ?? null,
             'is_notified' => !empty($data['is_notified']) ? 1 : 0,
             'opened_by_channel' => $channel,
@@ -185,8 +196,11 @@ final class Ticket
         $params = [];
 
         if ($status !== null && $status !== '' && $status !== 'all') {
-            $sql .= ' AND t.status = :status';
-            $params['status'] = $status;
+            $parsed = TicketStatus::interpret($status);
+            $sql .= ' AND (t.status_code = :status_code OR t.status = :status_legacy OR t.status = :status_raw)';
+            $params['status_code'] = $parsed['code'];
+            $params['status_legacy'] = TicketStatus::legacyFromCode($parsed['code'], $parsed['close_reason']);
+            $params['status_raw'] = $status;
         }
 
         if ($search !== null && trim($search) !== '') {
@@ -238,19 +252,23 @@ final class Ticket
         }
 
         $queue = (string) ($filters['queue'] ?? '');
+        $openSql = "(
+            (t.status_code IS NOT NULL AND t.status_code NOT IN ('closed', 'unverified'))
+            OR (t.status_code IS NULL AND t.status NOT IN ('Concluído', 'Cancelado'))
+        )";
         if ($queue === 'rma') {
-            $sql .= ' AND (t.status = \'Aguardando Envio RMA\' OR r.id IS NOT NULL)';
+            $sql .= ' AND (t.status_code = \'in_progress\' OR t.status = \'Aguardando Envio RMA\' OR r.id IS NOT NULL)';
         } elseif ($queue === 'new') {
-            $sql .= ' AND t.is_notified = 0';
+            $sql .= ' AND t.is_notified = 0 AND (t.status_code IS NULL OR t.status_code <> \'unverified\')';
         } elseif ($queue === 'stale') {
             $days = max(1, (int) ($filters['stale_days'] ?? 7));
-            $sql .= ' AND t.status NOT IN (\'Concluído\', \'Cancelado\')
+            $sql .= ' AND ' . $openSql . '
                       AND t.updated_at < (NOW() - INTERVAL ' . $days . ' DAY)';
         }
 
         $staleDays = (int) ($filters['stale_days'] ?? 0);
         if ($staleDays > 0 && $queue !== 'stale') {
-            $sql .= ' AND t.status NOT IN (\'Concluído\', \'Cancelado\')
+            $sql .= ' AND ' . $openSql . '
                       AND t.updated_at < (NOW() - INTERVAL ' . $staleDays . ' DAY)';
         }
 
@@ -268,14 +286,21 @@ final class Ticket
     public function countByStatus(): array
     {
         $rows = $this->db->query(
-            'SELECT status, COUNT(*) AS total FROM tickets GROUP BY status'
+            'SELECT status, status_code, COUNT(*) AS total FROM tickets GROUP BY status, status_code'
         )->fetchAll();
         $out = [];
-        foreach (self::STATUSES as $st) {
+        foreach (self::STATUS_CODES as $st) {
             $out[$st] = 0;
         }
         foreach ($rows as $row) {
-            $out[(string) $row['status']] = (int) $row['total'];
+            $code = TicketStatus::codeOf([
+                'status' => (string) ($row['status'] ?? ''),
+                'status_code' => (string) ($row['status_code'] ?? ''),
+            ]);
+            if (!isset($out[$code])) {
+                $out[$code] = 0;
+            }
+            $out[$code] += (int) $row['total'];
         }
         return $out;
     }
@@ -327,15 +352,29 @@ final class Ticket
         ];
     }
 
-    public function updateStatus(int $ticketId, string $status): bool
+    /**
+     * @param array{type?: ?string, name?: ?string, close_reason?: ?string}|null $actor
+     */
+    public function updateStatus(int $ticketId, string $status, ?array $actor = null): bool
     {
-        ValueSet::assert('ticket_status', $status);
-
-        $stmt = $this->db->prepare(
-            'UPDATE tickets SET status = :status, updated_at = CURRENT_TIMESTAMP WHERE id = :id'
+        if (!TicketStatus::isKnown($status)) {
+            ValueSet::assert('ticket_status', $status);
+        }
+        $ticket = $this->findById($ticketId);
+        if ($ticket === null) {
+            return false;
+        }
+        $parsed = TicketStatus::interpret($status);
+        $reason = $actor['close_reason'] ?? $parsed['close_reason'];
+        (new TicketStatusMachine($this->db))->transition(
+            $ticket,
+            $parsed['code'],
+            is_string($reason) ? $reason : null,
+            isset($actor['type']) ? (string) $actor['type'] : null,
+            isset($actor['name']) ? (string) $actor['name'] : null
         );
 
-        return $stmt->execute(['status' => $status, 'id' => $ticketId]);
+        return true;
     }
 
     public function assignTo(int $ticketId, ?string $agent): bool
@@ -507,6 +546,7 @@ final class Ticket
         $params = ['ticket_id' => $ticketId];
 
         if ($allowedVisibilities !== null) {
+            $allowedVisibilities = Visibility::expandStored($allowedVisibilities);
             if ($allowedVisibilities === []) {
                 return [];
             }
@@ -518,7 +558,7 @@ final class Ticket
             }
             $sql .= ' AND visibility IN (' . implode(',', $placeholders) . ')';
         } elseif (!$includeInternal) {
-            $sql .= ' AND is_internal = 0 AND visibility <> \'PRIVATE_INTERNAL\'';
+            $sql .= ' AND is_internal = 0 AND visibility NOT IN (\'PRIVATE_INTERNAL\', \'internal\')';
         }
 
         $sql .= ' ORDER BY created_at ASC, id ASC';
@@ -540,11 +580,10 @@ final class Ticket
         ValueSet::assert('sender_type', $senderType);
 
         if ($isInternal) {
-            $visibility = 'PRIVATE_INTERNAL';
+            $visibility = Visibility::INTERNAL;
         }
-        if (!ValueSet::allows('visibility', $visibility)) {
-            $visibility = 'ALL_PARTICIPANTS';
-        }
+        $visibility = Visibility::normalize($visibility);
+        ValueSet::assert('visibility', $visibility);
 
         $stmt = $this->db->prepare(
             'INSERT INTO ticket_messages
@@ -557,7 +596,7 @@ final class Ticket
             'sender_type' => $senderType,
             'sender_name' => $senderName,
             'message' => $message,
-            'is_internal' => ($visibility === 'PRIVATE_INTERNAL' || $isInternal) ? 1 : 0,
+            'is_internal' => (Visibility::isInternal($visibility) || $isInternal) ? 1 : 0,
             'visibility' => $visibility,
         ]);
 
@@ -598,6 +637,7 @@ final class Ticket
         $params = ['ticket_id' => $ticketId];
 
         if ($allowedVisibilities !== null) {
+            $allowedVisibilities = Visibility::expandStored($allowedVisibilities);
             if ($allowedVisibilities === []) {
                 return [];
             }
@@ -626,6 +666,7 @@ final class Ticket
         ?int $uploadedByUserId = null,
         string $visibility = 'ALL_PARTICIPANTS'
     ): int {
+        $visibility = Visibility::normalize($visibility);
         ValueSet::assert('visibility', $visibility);
         $stmt = $this->db->prepare(
             'INSERT INTO ticket_attachments

@@ -24,10 +24,26 @@ final class ValueSet
     public const SENDER_TYPE = ['CLIENT', 'AGENT'];
 
     public const VISIBILITY = [
-        'PRIVATE_INTERNAL',
-        'DISTRIBUTOR',
-        'END_CUSTOMER',
-        'ALL_PARTICIPANTS',
+        'internal',
+        'all',
+    ];
+
+    public const TICKET_STATUS_CODE = [
+        'unverified',
+        'open',
+        'in_review',
+        'in_progress',
+        'waiting_customer',
+        'resolved',
+        'closed',
+    ];
+
+    public const CLOSE_REASON = [
+        'completed',
+        'merged',
+        'duplicate',
+        'no_response',
+        'cancelled',
     ];
 
     public const SALES_CHANNEL = ['direct_prime', 'distributor', 'unknown'];
@@ -100,6 +116,8 @@ final class ValueSet
             'ticket_status' => self::TICKET_STATUS,
             'sender_type' => self::SENDER_TYPE,
             'visibility' => self::VISIBILITY,
+            'ticket_status_code' => self::TICKET_STATUS_CODE,
+            'close_reason' => self::CLOSE_REASON,
             'sales_channel' => self::SALES_CHANNEL,
             'opened_by_channel' => self::OPENED_BY_CHANNEL,
             'user_role' => self::USER_ROLE,

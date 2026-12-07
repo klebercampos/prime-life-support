@@ -50,9 +50,10 @@ $serial = (string) ($history['serial'] ?? '');
                                 <span>
                                     <a class="link font-mono" href="/?route=admin/ticket&amp;id=<?= (int) $t['id'] ?>"><?= e((string) $t['protocol']) ?></a>
                                     · <?= e((string) $t['company_name']) ?>
-                                    · <span data-i18n="status.<?= e((string) $t['status']) ?>"><?= e((string) $t['status']) ?></span>
+                                    · <?php $equipCode = status_code($t); ?>
+                                    <span data-i18n="tickets.status.<?= e($equipCode) ?>"><?= e(__('tickets.status.' . $equipCode)) ?></span>
                                 </span>
-                                <span class="text-xs text-slate-400"><?= e((string) $t['created_at']) ?></span>
+                                <span class="text-xs text-slate-400" title="<?= e(format_date($t['created_at'] ?? '')) ?>"><?= e(format_date($t['created_at'] ?? '', 'relative')) ?></span>
                             </li>
                         <?php endforeach; ?>
                     </ul>
@@ -71,9 +72,9 @@ $serial = (string) ($history['serial'] ?? '');
                                     <a class="link font-mono" href="/?route=rma/print&amp;id=<?= (int) $r['id'] ?>">RMA <?= e((string) $r['rma_number']) ?></a>
                                     · <?= e((string) ($r['protocol'] ?? '')) ?>
                                     · <?= e((string) ($r['action_required'] ?? '')) ?>
-                                    · <?= e((string) ($r['status'] ?? '')) ?>
+                                    · <span data-i18n="rma.status.<?= e((string) ($r['status'] ?? 'issued')) ?>"><?= e(__('rma.status.' . (string) ($r['status'] ?? 'issued'))) ?></span>
                                 </span>
-                                <span class="text-xs text-slate-400"><?= e((string) $r['date_issued']) ?></span>
+                                <span class="text-xs text-slate-400" title="<?= e(format_date((string) ($r['date_issued'] ?? ''), 'date')) ?>"><?= e(format_date((string) ($r['date_issued'] ?? ''), 'date')) ?></span>
                             </li>
                         <?php endforeach; ?>
                     </ul>

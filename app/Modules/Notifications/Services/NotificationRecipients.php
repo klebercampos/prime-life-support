@@ -49,7 +49,8 @@ final class NotificationRecipients
             }
         };
 
-        if ($visibility === Visibility::PRIVATE_INTERNAL) {
+        $visibility = Visibility::normalize($visibility);
+        if ($visibility === Visibility::INTERNAL) {
             foreach ((new User($this->db))->listStaff(true) as $staff) {
                 $add((string) ($staff['email'] ?? ''), (string) ($staff['name'] ?? ''), 'internal');
             }

@@ -95,9 +95,9 @@ $errors = $errors ?? [];
                     <?php foreach ($organizations as $org): ?>
                         <tr>
                             <td class="px-4 py-3 font-medium"><?= e((string) $org['name']) ?></td>
-                            <td class="px-4 py-3" data-i18n="org.type.<?= e((string) $org['type']) ?>"><?= e((string) $org['type']) ?></td>
+                            <td class="px-4 py-3" data-i18n="org.type.<?= e((string) $org['type']) ?>"><?= e(__('org.type.' . (string) $org['type'])) ?></td>
                             <td class="px-4 py-3"><?= e((string) ($org['email'] ?: '—')) ?></td>
-                            <td class="px-4 py-3"><?= !empty($org['is_active']) ? 'Yes' : 'No' ?></td>
+                            <td class="px-4 py-3" data-i18n="<?= !empty($org['is_active']) ? 'common.yes' : 'common.no' ?>"><?= e(__(!empty($org['is_active']) ? 'common.yes' : 'common.no')) ?></td>
                             <td class="px-4 py-3">
                                 <a class="link" href="/?route=admin/organizations/view&amp;id=<?= (int) $org['id'] ?>" data-i18n="admin.open">Abrir</a>
                             </td>

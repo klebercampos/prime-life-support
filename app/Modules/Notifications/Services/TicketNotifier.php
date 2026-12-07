@@ -210,7 +210,7 @@ final class TicketNotifier
         ?string $actorEmail = null,
         ?int $messageId = null
     ): array {
-        if ($visibility === Visibility::PRIVATE_INTERNAL) {
+        if (Visibility::isInternal($visibility)) {
             // Internal notes: notify other staff only (never externals).
             $recipients = $this->recipients->forVisibility($ticket, Visibility::PRIVATE_INTERNAL, $actorEmail);
             $tpl = $this->templates->newMessage($ticket, $message, $locale);
@@ -252,24 +252,31 @@ final class TicketNotifier
         ?string $actorEmail = null
     ): array {
         $visibility = Visibility::ALL_PARTICIPANTS;
+        $toCode = \App\Modules\Tickets\Services\TicketStatus::isKnown($to)
+            ? \App\Modules\Tickets\Services\TicketStatus::interpret($to)['code']
+            : $to;
+        $reason = \App\Modules\Tickets\Services\TicketStatus::reasonOf($ticket)
+            ?? (\App\Modules\Tickets\Services\TicketStatus::isKnown($to)
+                ? \App\Modules\Tickets\Services\TicketStatus::interpret($to)['close_reason']
+                : null);
+        $terminal = in_array($toCode, ['waiting_customer', 'closed'], true)
+            || in_array($to, ['Concluído', 'Cancelado', 'Aguardando Informações'], true);
         // Closure / info-request: keep assignee and actor among internal recipients.
-        $exclude = in_array($to, ['Concluído', 'Cancelado', 'Aguardando Informações'], true)
-            ? null
-            : $actorEmail;
+        $exclude = $terminal ? null : $actorEmail;
         $recipients = $this->recipients->forVisibility($ticket, $visibility, $exclude);
 
-        if ($to === 'Aguardando Informações') {
+        if ($toCode === 'waiting_customer' || $to === 'Aguardando Informações') {
             $tpl = $this->templates->informationRequested($ticket, $locale);
             $templateKey = 'ticket_info_requested';
             $eventType = 'info_requested';
-        } elseif ($to === 'Concluído') {
-            $tpl = $this->templates->ticketClosed($ticket, $locale);
-            $templateKey = 'ticket_closed';
-            $eventType = 'ticket_closed';
-        } elseif ($to === 'Cancelado') {
+        } elseif ($toCode === 'closed' && $reason === 'cancelled' || $to === 'Cancelado') {
             $tpl = $this->templates->ticketCancelled($ticket, $locale);
             $templateKey = 'ticket_cancelled';
             $eventType = 'ticket_cancelled';
+        } elseif ($toCode === 'closed' || $to === 'Concluído') {
+            $tpl = $this->templates->ticketClosed($ticket, $locale);
+            $templateKey = 'ticket_closed';
+            $eventType = 'ticket_closed';
         } else {
             $tpl = $this->templates->statusChanged($ticket, $from, $to, $locale);
             $templateKey = 'ticket_status_changed';
@@ -303,7 +310,7 @@ final class TicketNotifier
         ?string $actorEmail = null,
         ?int $attachmentId = null
     ): array {
-        if ($visibility === Visibility::PRIVATE_INTERNAL) {
+        if (Visibility::isInternal($visibility)) {
             return ['sent' => 0, 'skipped' => true];
         }
 
@@ -392,7 +399,7 @@ final class TicketNotifier
         $count = 0;
         foreach ($recipients as $r) {
             // Hard rule: never send PRIVATE_INTERNAL content to external audiences
-            if ($visibility === Visibility::PRIVATE_INTERNAL && ($r['audience'] ?? '') !== 'internal') {
+            if (Visibility::isInternal($visibility) && ($r['audience'] ?? '') !== 'internal') {
                 continue;
             }
             // For external templates, still OK to include internals (audience=internal)

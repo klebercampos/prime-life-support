@@ -211,12 +211,12 @@ $endIds = array_map(static fn($m) => (int) $m['id'], $endMsgs);
 $distIds = array_map(static fn($m) => (int) $m['id'], $distMsgs);
 $primeIds = array_map(static fn($m) => (int) $m['id'], $primeMsgs);
 
-assertTrue(in_array($publicId, $endIds, true), 'Cliente vê mensagem ALL_PARTICIPANTS');
-assertTrue(!in_array($distOnlyId, $endIds, true), 'Cliente NÃO vê mensagem DISTRIBUTOR');
-assertTrue(!in_array($internalId, $endIds, true), 'Cliente NÃO vê PRIVATE_INTERNAL');
-assertTrue(in_array($distOnlyId, $distIds, true), 'Distribuidor vê mensagem DISTRIBUTOR');
-assertTrue(!in_array($internalId, $distIds, true), 'Distribuidor NÃO vê PRIVATE_INTERNAL');
-assertTrue(in_array($internalId, $primeIds, true), 'Prime vê PRIVATE_INTERNAL');
+assertTrue(in_array($publicId, $endIds, true), 'Cliente vê mensagem all');
+assertTrue(in_array($distOnlyId, $endIds, true), 'Cliente vê mensagem que era só do distribuidor, agora all');
+assertTrue(!in_array($internalId, $endIds, true), 'Cliente não vê internal');
+assertTrue(in_array($distOnlyId, $distIds, true), 'Distribuidor vê mensagem all');
+assertTrue(!in_array($internalId, $distIds, true), 'Distribuidor não vê internal');
+assertTrue(in_array($internalId, $primeIds, true), 'Prime vê internal');
 
 $attPublic = $ticketModel->addAttachment($ticketId, 'public.txt', 'private/x', 'text/plain', 'x', null, Visibility::ALL_PARTICIPANTS);
 $attDist = $ticketModel->addAttachment($ticketId, 'dist.txt', 'private/y', 'text/plain', 'y', null, Visibility::DISTRIBUTOR);
@@ -224,8 +224,8 @@ $attInternal = $ticketModel->addAttachment($ticketId, 'int.txt', 'private/z', 't
 
 $endAtt = array_column($ticketModel->getAttachments($ticketId, Visibility::allowedForViewer('end_customer')), 'id');
 $distAtt = array_column($ticketModel->getAttachments($ticketId, Visibility::allowedForViewer('distributor')), 'id');
-assertTrue(in_array($attPublic, $endAtt, true) && !in_array($attDist, $endAtt, true), 'Anexo DISTRIBUTOR oculto ao cliente');
-assertTrue(in_array($attDist, $distAtt, true) && !in_array($attInternal, $distAtt, true), 'Anexo INTERNAL oculto ao distribuidor');
+assertTrue(in_array($attPublic, $endAtt, true) && in_array($attDist, $endAtt, true), 'Anexo all visível ao cliente');
+assertTrue(in_array($attDist, $distAtt, true) && !in_array($attInternal, $distAtt, true), 'Anexo internal oculto ao distribuidor');
 
 section('Convites e revogação');
 

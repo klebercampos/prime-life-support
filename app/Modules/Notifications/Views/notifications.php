@@ -159,8 +159,8 @@ $enabled = ($settings['enabled'] ?? true) !== false;
                                 <?php endif; ?>
                             </td>
                             <td class="px-3 py-2 text-xs text-slate-600">
-                                <?= e((string) ($row['sent_at'] ?? $row['created_at'] ?? '')) ?>
-                                <div>tentativas: <?= (int) ($row['attempts'] ?? 0) ?></div>
+                                <time title="<?= e(format_date($row['sent_at'] ?? $row['created_at'] ?? '')) ?>"><?= e(format_date($row['sent_at'] ?? $row['created_at'] ?? '', 'relative')) ?></time>
+                                <div><span data-i18n="admin.notifications.attempts"><?= e(__('admin.notifications.attempts')) ?></span>: <?= (int) ($row['attempts'] ?? 0) ?></div>
                             </td>
                             <td class="px-3 py-2">
                                 <?php if (in_array(($row['status'] ?? ''), ['failed', 'cancelled', 'sent'], true)): ?>

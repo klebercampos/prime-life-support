@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'common.yes' => 'Yes',
+    'common.no' => 'No',
+    'visibility.internal' => 'Internal note',
+    'visibility.all' => 'All participants',
+    'dates.relative.now' => 'just now',
+    'dates.relative.minutes' => '{n} min ago',
+    'dates.relative.hours' => '{n} h ago',
+    'dates.relative.days' => '{n} d ago',
+    'org.type.prime' => 'Prime',
+    'org.type.distributor' => 'Distributor',
+    'org.type.end_customer' => 'End customer',
+    'org.role.requester' => 'Requester',
+    'org.role.distributor' => 'Distributor',
+    'org.role.end_customer' => 'End customer',
+    'org.role.prime_agent' => 'Prime team',
+    'org.role.observer' => 'Observer',
+    'org.channel.direct_prime' => 'Direct Prime sale',
+    'org.channel.distributor' => 'Distributor',
+    'org.channel.unknown' => 'Not set',
+    'client.channel.end_customer' => 'End customer',
+    'client.channel.distributor' => 'Distributor',
+    'client.channel.prime' => 'Prime team',
+    'auth.role_admin' => 'Prime administrator',
+    'auth.role_agent' => 'Prime team',
+    'auth.role_distributor' => 'Distributor',
+    'client.phone_placeholder' => '+1 555 010 0000',
+    'admin.notifications.attempts' => 'attempts',
+    'admin.metric_criteria.stale' => 'Open tickets with no update for more than {days} days (updated_at).',
+    'admin.metric_criteria.first_response' => 'Average hours between opening and the first team message.',
+    'admin.metric_criteria.completion' => 'Average hours until closure (status event or updated_at).',
+    'admin.metric_criteria.by_org' => 'Ticket count grouped by the linked organization.',
+    'admin.metric_criteria.rma_queue' => 'Ticket in progress with an RMA, or with an RMA already issued.',
+];

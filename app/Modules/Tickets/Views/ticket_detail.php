@@ -88,7 +88,8 @@ $successKey = match ($flash ?? null) {
                     <p class="font-mono text-xl font-semibold"><?= e((string) $ticket['protocol']) ?></p>
                     <p class="mt-1 text-sm text-slate-600"><?= e((string) $ticket['company_name']) ?> — <?= e((string) $ticket['contact_person']) ?></p>
                 </div>
-                <span class="status-pill" data-status="<?= e((string) $ticket['status']) ?>" data-i18n="status.<?= e((string) $ticket['status']) ?>"><?= e((string) $ticket['status']) ?></span>
+                <?php $ticketCode = status_code($ticket); ?>
+                <span class="status-pill" data-status="<?= e($ticketCode) ?>" data-i18n="tickets.status.<?= e($ticketCode) ?>"><?= e(__('tickets.status.' . $ticketCode)) ?></span>
             </header>
 
             <div class="grid gap-4 text-sm sm:grid-cols-2">
@@ -98,7 +99,7 @@ $successKey = match ($flash ?? null) {
                 </div>
                 <div>
                     <p class="text-xs uppercase tracking-wide text-slate-500" data-i18n="client.phone">Telefone</p>
-                    <p class="mt-1"><?= e((string) $ticket['phone']) ?></p>
+                    <p class="mt-1"><?= e(format_phone((string) $ticket['phone'])) ?></p>
                 </div>
                 <div>
                     <p class="text-xs uppercase tracking-wide text-slate-500" data-i18n="client.product_name">Nome do produto</p>
@@ -127,10 +128,11 @@ $successKey = match ($flash ?? null) {
                     <h2 class="mb-3 text-base font-medium text-slate-900" data-i18n="client.events">Eventos</h2>
                     <ol class="space-y-2 text-sm text-slate-700">
                         <?php foreach ($events as $ev): ?>
+                            <?php $eventVis = \App\Helpers\Visibility::normalize((string) ($ev['visibility'] ?? '')); ?>
                             <li>
-                                <time class="text-xs text-slate-400" datetime="<?= e((string) $ev['created_at']) ?>"><?= e((string) $ev['created_at']) ?></time>
-                                — <?= e((string) $ev['summary']) ?>
-                                <span class="text-xs text-slate-400">(<?= e((string) ($ev['visibility'] ?? '')) ?>)</span>
+                                <time class="text-xs text-slate-400" title="<?= e(format_date($ev['created_at'] ?? '')) ?>"><?= e(format_date($ev['created_at'] ?? '')) ?></time>
+                                — <?= e(event_text($ev)) ?>
+                                <span class="text-xs text-slate-400" data-i18n="visibility.<?= e($eventVis) ?>">(<?= e(__('visibility.' . $eventVis)) ?>)</span>
                             </li>
                         <?php endforeach; ?>
                     </ol>
@@ -145,7 +147,8 @@ $successKey = match ($flash ?? null) {
                     <?php else: ?>
                         <?php foreach ($messages as $msg): ?>
                             <?php
-                            $isInternal = !empty($msg['is_internal']) || (($msg['visibility'] ?? '') === 'PRIVATE_INTERNAL');
+                            $msgVis = \App\Helpers\Visibility::normalize((string) ($msg['visibility'] ?? ''));
+                            $isInternal = !empty($msg['is_internal']) || $msgVis === 'internal';
                             $dot = $isInternal ? 'bg-amber-500' : ($msg['sender_type'] === 'AGENT' ? 'bg-sky-600' : 'bg-slate-400');
                             ?>
                             <li class="relative">
@@ -162,9 +165,9 @@ $successKey = match ($flash ?? null) {
                                                     <?= $msg['sender_type'] === 'AGENT' ? 'Atendente' : 'Cliente' ?>
                                                 </span>
                                             <?php endif; ?>
-                                            · <span class="font-mono"><?= e((string) ($msg['visibility'] ?? 'ALL_PARTICIPANTS')) ?></span>
+                                            · <span data-i18n="visibility.<?= e($msgVis) ?>"><?= e(__('visibility.' . $msgVis)) ?></span>
                                         </span>
-                                        <time datetime="<?= e((string) $msg['created_at']) ?>"><?= e((string) $msg['created_at']) ?></time>
+                                        <time title="<?= e(format_date($msg['created_at'] ?? '')) ?>"><?= e(format_date($msg['created_at'] ?? '')) ?></time>
                                     </div>
                                     <p class="mt-2 whitespace-pre-wrap text-sm text-slate-800"><?= e((string) $msg['message']) ?></p>
                                 </div>
@@ -183,7 +186,7 @@ $successKey = match ($flash ?? null) {
                                 <a class="link" href="/?route=file/download&amp;id=<?= (int) $file['id'] ?>" rel="noopener">
                                     <?= e((string) $file['file_name']) ?>
                                 </a>
-                                <span class="text-slate-400">· <?= e((string) ($file['file_type'] ?: '')) ?> · <?= e((string) $file['uploaded_at']) ?></span>
+                                <span class="text-slate-400">· <?= e((string) ($file['file_type'] ?: '')) ?> · <time title="<?= e(format_date($file['uploaded_at'] ?? '')) ?>"><?= e(format_date($file['uploaded_at'] ?? '')) ?></time></span>
                             </li>
                         <?php endforeach; ?>
                     </ul>
@@ -199,7 +202,7 @@ $successKey = match ($flash ?? null) {
                                 <a class="link font-mono" href="/?route=rma/print&amp;id=<?= (int) $rmaRow['id'] ?>">
                                     RMA <?= e((string) $rmaRow['rma_number']) ?>
                                 </a>
-                                <span class="text-slate-400">· <?= e((string) $rmaRow['date_issued']) ?> · <?= e((string) $rmaRow['action_required']) ?></span>
+                                <span class="text-slate-400">· <?= e(format_date($rmaRow['date_issued'] ?? '', 'date')) ?> · <?= e((string) $rmaRow['action_required']) ?></span>
                             </li>
                         <?php endforeach; ?>
                     </ul>
@@ -211,10 +214,10 @@ $successKey = match ($flash ?? null) {
                 <?php if (!empty($ticket['sales_channel'])): ?>
                     <p class="mb-3 text-xs text-slate-500">
                         <span data-i18n="org.sales_channel">Canal comercial</span>:
-                        <span data-i18n="org.channel.<?= e((string) $ticket['sales_channel']) ?>"><?= e((string) $ticket['sales_channel']) ?></span>
+                        <span data-i18n="org.channel.<?= e((string) $ticket['sales_channel']) ?>"><?= e(__('org.channel.' . (string) $ticket['sales_channel'])) ?></span>
                         <?php if (!empty($ticket['opened_by_channel'])): ?>
                             · <span data-i18n="client.opened_by_channel">Canal de abertura</span>:
-                            <span data-i18n="client.channel.<?= e((string) $ticket['opened_by_channel']) ?>"><?= e((string) $ticket['opened_by_channel']) ?></span>
+                            <span data-i18n="client.channel.<?= e((string) $ticket['opened_by_channel']) ?>"><?= e(__('client.channel.' . (string) $ticket['opened_by_channel'])) ?></span>
                         <?php endif; ?>
                     </p>
                 <?php endif; ?>
@@ -225,7 +228,7 @@ $successKey = match ($flash ?? null) {
                         <?php foreach ($participants as $p): ?>
                             <li class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-100 px-3 py-2">
                                 <span>
-                                    <strong data-i18n="org.role.<?= e((string) $p['participant_role']) ?>"><?= e((string) $p['participant_role']) ?></strong>
+                                    <strong data-i18n="org.role.<?= e((string) $p['participant_role']) ?>"><?= e(__('org.role.' . (string) $p['participant_role'])) ?></strong>
                                     · <?= e((string) ($p['organization_name'] ?: '—')) ?>
                                     <?php if (!empty($p['contact_name'])): ?> · <?= e((string) $p['contact_name']) ?><?php endif; ?>
                                 </span>
@@ -246,14 +249,14 @@ $successKey = match ($flash ?? null) {
                         <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
                         <input type="hidden" name="ticket_id" value="<?= (int) $ticket['id'] ?>">
                         <select name="organization_id" class="form-input" required>
-                            <option value="">— org —</option>
+                            <option value="" data-i18n="tickets.org_placeholder"><?= e(__('tickets.org_placeholder')) ?></option>
                             <?php foreach ($organizations as $org): ?>
-                                <option value="<?= (int) $org['id'] ?>"><?= e((string) $org['name']) ?> (<?= e((string) $org['type']) ?>)</option>
+                                <option value="<?= (int) $org['id'] ?>"><?= e((string) $org['name']) ?> (<?= e(__('org.type.' . (string) $org['type'])) ?>)</option>
                             <?php endforeach; ?>
                         </select>
                         <select name="participant_role" class="form-input" required>
                             <?php foreach ($participantRoles as $role): ?>
-                                <option value="<?= e($role) ?>" data-i18n="org.role.<?= e($role) ?>"><?= e($role) ?></option>
+                                <option value="<?= e($role) ?>" data-i18n="org.role.<?= e($role) ?>"><?= e(__('org.role.' . $role)) ?></option>
                             <?php endforeach; ?>
                         </select>
                         <button type="submit" class="btn btn-ghost" data-i18n="org.add_participant">Adicionar participante</button>
@@ -272,8 +275,8 @@ $successKey = match ($flash ?? null) {
                                 <li class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-100 px-3 py-2">
                                     <span>
                                         <?= e((string) ($inv['email'] ?: '—')) ?>
-                                        · <span data-i18n="client.channel.<?= e((string) ($inv['viewer_role'] ?? 'end_customer')) ?>"><?= e((string) ($inv['viewer_role'] ?? '')) ?></span>
-                                        · <?= e((string) $inv['expires_at']) ?>
+                                        · <span data-i18n="client.channel.<?= e((string) ($inv['viewer_role'] ?? 'end_customer')) ?>"><?= e(__('client.channel.' . (string) ($inv['viewer_role'] ?? 'end_customer'))) ?></span>
+                                        · <time title="<?= e(format_date($inv['expires_at'] ?? '')) ?>"><?= e(format_date($inv['expires_at'] ?? '')) ?></time>
                                         <?php if (!empty($inv['revoked_at'])): ?>
                                             · <span class="text-amber-700" data-i18n="admin.invite_revoked">Revogado</span>
                                         <?php endif; ?>
@@ -314,7 +317,15 @@ $successKey = match ($flash ?? null) {
                         <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="common.status">Status</span>
                         <select name="status" class="form-input" required>
                             <?php foreach ($statuses as $st): ?>
-                                <option value="<?= e($st) ?>" <?= ($ticket['status'] ?? '') === $st ? 'selected' : '' ?> data-i18n="status.<?= e($st) ?>"><?= e($st) ?></option>
+                                <option value="<?= e($st) ?>" <?= $ticketCode === $st ? 'selected' : '' ?> data-i18n="tickets.status.<?= e($st) ?>"><?= e(__('tickets.status.' . $st)) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="tickets.close_reason_label"><?= e(__('tickets.close_reason_label')) ?></span>
+                        <select name="close_reason" class="form-input">
+                            <?php foreach (\App\Modules\Tickets\Services\TicketStatus::CLOSE_REASONS as $reason): ?>
+                                <option value="<?= e($reason) ?>" <?= (\App\Modules\Tickets\Services\TicketStatus::reasonOf($ticket) ?? '') === $reason ? 'selected' : '' ?> data-i18n="tickets.close_reason.<?= e($reason) ?>"><?= e(__('tickets.close_reason.' . $reason)) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>
@@ -340,7 +351,7 @@ $successKey = match ($flash ?? null) {
                     <?php if (!empty($ticket['assigned_at'])): ?>
                         <p class="text-xs text-slate-500">
                             <span data-i18n="admin.assigned_at">Atribuído em</span>:
-                            <?= e((string) $ticket['assigned_at']) ?>
+                            <time title="<?= e(format_date($ticket['assigned_at'] ?? '')) ?>"><?= e(format_date($ticket['assigned_at'] ?? '')) ?></time>
                         </p>
                     <?php endif; ?>
                     <button type="submit" class="btn btn-primary" data-i18n="admin.save_assignment">Salvar atribuição</button>
@@ -348,7 +359,7 @@ $successKey = match ($flash ?? null) {
 
                 <?php if ($canClaim): ?>
                     <form method="post" action="/?route=admin/claim" class="card space-y-3 p-5"
-                          onsubmit="return confirm('Assumir este chamado?');">
+                          onsubmit="return confirm(window.I18n ? I18n.t('tickets.confirm.claim') : 'Assumir este chamado?');">
                         <h2 class="text-base font-medium text-slate-900" data-i18n="admin.claim_ticket">Assumir chamado</h2>
                         <p class="text-sm text-slate-600" data-i18n="admin.claim_help">
                             Este chamado está sem responsável. Você pode assumi-lo agora.
@@ -385,7 +396,7 @@ $successKey = match ($flash ?? null) {
                         <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="admin.visibility">Visibilidade</span>
                         <select name="visibility" class="form-input">
                             <?php foreach ($visibilityOptions as $vis): ?>
-                                <option value="<?= e($vis) ?>" <?= $vis === 'ALL_PARTICIPANTS' ? 'selected' : '' ?> data-i18n="visibility.<?= e($vis) ?>"><?= e($vis) ?></option>
+                                <option value="<?= e($vis) ?>" <?= \App\Helpers\Visibility::normalize($vis) === 'all' ? 'selected' : '' ?> data-i18n="visibility.<?= e(\App\Helpers\Visibility::normalize($vis)) ?>"><?= e(__('visibility.' . \App\Helpers\Visibility::normalize($vis))) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>

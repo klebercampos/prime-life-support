@@ -19,7 +19,7 @@ $errors = $errors ?? [];
         <a href="/?route=admin/organizations" class="link text-sm" data-i18n="common.back">Voltar</a>
         <h1 class="mt-1 text-2xl font-semibold"><?= e((string) $organization['name']) ?></h1>
         <p class="mt-1 text-slate-600">
-            <span data-i18n="org.type.<?= e((string) $organization['type']) ?>"><?= e((string) $organization['type']) ?></span>
+            <span data-i18n="org.type.<?= e((string) $organization['type']) ?>"><?= e(__('org.type.' . (string) $organization['type'])) ?></span>
         </p>
     </div>
 
@@ -47,7 +47,7 @@ $errors = $errors ?? [];
                 <span class="mb-1 block text-sm font-medium" data-i18n="org.type">Tipo</span>
                 <select name="type" class="form-input" required>
                     <?php foreach (\App\Models\Organization::TYPES as $t): ?>
-                        <option value="<?= e($t) ?>" <?= $organization['type'] === $t ? 'selected' : '' ?> data-i18n="org.type.<?= e($t) ?>"><?= e($t) ?></option>
+                        <option value="<?= e($t) ?>" <?= $organization['type'] === $t ? 'selected' : '' ?> data-i18n="org.type.<?= e($t) ?>"><?= e(__('org.type.' . $t)) ?></option>
                     <?php endforeach; ?>
                 </select>
             </label>
@@ -61,7 +61,7 @@ $errors = $errors ?? [];
             </label>
             <label class="block">
                 <span class="mb-1 block text-sm font-medium" data-i18n="client.phone">Telefone</span>
-                <input name="phone" class="form-input" value="<?= e((string) ($organization['phone'] ?? '')) ?>">
+                <input name="phone" class="form-input" inputmode="tel" autocomplete="tel" placeholder="+55 11 99999-9999" data-i18n="client.phone_placeholder" data-i18n-attr="placeholder" value="<?= e((string) ($organization['phone'] ?? '')) ?>">
             </label>
             <label class="block sm:col-span-2">
                 <span class="mb-1 block text-sm font-medium" data-i18n="client.address">Endereço</span>
@@ -90,7 +90,7 @@ $errors = $errors ?? [];
                         <li class="rounded border border-slate-100 px-3 py-2">
                             <strong><?= e((string) $c['name']) ?></strong>
                             <?php if (!empty($c['is_primary'])): ?><span class="text-xs text-sky-700" data-i18n="org.primary">Principal</span><?php endif; ?>
-                            <div class="text-slate-500"><?= e((string) ($c['email'] ?: '—')) ?> · <?= e((string) ($c['phone'] ?: '—')) ?></div>
+                            <div class="text-slate-500"><?= e((string) ($c['email'] ?: '—')) ?> · <?= e(($c['phone'] ?? '') !== '' ? format_phone((string) $c['phone']) : '—') ?></div>
                         </li>
                     <?php endforeach; ?>
                 <?php endif; ?>
@@ -108,7 +108,7 @@ $errors = $errors ?? [];
                 </label>
                 <label class="block">
                     <span class="mb-1 block text-sm font-medium" data-i18n="client.phone">Telefone</span>
-                    <input name="phone" class="form-input">
+                    <input name="phone" class="form-input" inputmode="tel" autocomplete="tel" placeholder="+55 11 99999-9999" data-i18n="client.phone_placeholder" data-i18n-attr="placeholder">
                 </label>
                 <label class="flex items-center gap-2 text-sm">
                     <input type="checkbox" name="is_primary" value="1">

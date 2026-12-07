@@ -179,8 +179,12 @@ final class RmaController
                 $ticketId,
                 'AGENT',
                 $data['processed_by'],
-                'RMA ' . $rmaNumber . ' issued (v1) for company "' . $snapshot['company_name'] . '". Items: '
-                . count($items) . '. Action(s): ' . implode(', ', array_unique(array_column($items, 'action_required'))) . '.',
+                __('tickets.message.rma_note', [
+                    'rma_number' => $rmaNumber,
+                    'company' => (string) $snapshot['company_name'],
+                    'items' => (string) count($items),
+                    'actions' => implode(', ', array_unique(array_column($items, 'action_required'))),
+                ]),
                 true,
                 Visibility::PRIVATE_INTERNAL
             );

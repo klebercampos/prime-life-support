@@ -98,6 +98,8 @@ CREATE TABLE `tickets` (
   `product_id` int NOT NULL,
   `issue_description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `status` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Aberto',
+  `status_code` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `close_reason` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `assigned_to` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `assigned_to_user_id` int DEFAULT NULL,
   `assigned_at` datetime DEFAULT NULL,

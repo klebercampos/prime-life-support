@@ -134,7 +134,7 @@ $queryBase = static function (array $overrides = []) use ($status, $search, $que
             <a class="status-pill <?= $status === 'all' && $queue === '' ? 'is-active' : '' ?>" href="<?= e($queryBase(['status' => 'all', 'queue' => ''])) ?>" data-i18n="admin.filter_all">Todos</a>
             <?php foreach ($statuses as $st): ?>
                 <a class="status-pill" data-status="<?= e($st) ?>" href="<?= e($queryBase(['status' => $st, 'queue' => ''])) ?>">
-                    <span data-i18n="status.<?= e($st) ?>"><?= e($st) ?></span>
+                    <span data-i18n="tickets.status.<?= e($st) ?>"><?= e(__('tickets.status.' . $st)) ?></span>
                     <span class="ml-1 text-xs opacity-70">(<?= (int) ($statusCounts[$st] ?? 0) ?>)</span>
                 </a>
             <?php endforeach; ?>
@@ -153,7 +153,7 @@ $queryBase = static function (array $overrides = []) use ($status, $search, $que
                     <select name="status" class="form-input">
                         <option value="all" <?= $status === 'all' ? 'selected' : '' ?> data-i18n="admin.filter_all">Todos</option>
                         <?php foreach ($statuses as $st): ?>
-                            <option value="<?= e($st) ?>" <?= $status === $st ? 'selected' : '' ?> data-i18n="status.<?= e($st) ?>"><?= e($st) ?></option>
+                            <option value="<?= e($st) ?>" <?= $status === $st ? 'selected' : '' ?> data-i18n="tickets.status.<?= e($st) ?>"><?= e(__('tickets.status.' . $st)) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </label>
@@ -238,7 +238,7 @@ $queryBase = static function (array $overrides = []) use ($status, $search, $que
                 <summary class="cursor-pointer font-medium text-slate-800" data-i18n="admin.metric_criteria">Critérios de cálculo dos indicadores</summary>
                 <ul class="mt-3 list-disc space-y-1 pl-5">
                     <?php foreach ($metrics['criteria'] as $key => $text): ?>
-                        <li><strong><?= e((string) $key) ?></strong>: <?= e((string) $text) ?></li>
+                        <li><strong><?= e((string) $key) ?></strong>: <?= e(__((string) $text, ['days' => (string) $staleDays])) ?></li>
                     <?php endforeach; ?>
                 </ul>
             </details>
@@ -290,10 +290,11 @@ $queryBase = static function (array $overrides = []) use ($status, $search, $que
                                     </a>
                                 </td>
                                 <td class="px-4 py-3">
-                                    <span class="status-pill" data-status="<?= e((string) $row['status']) ?>" data-i18n="status.<?= e((string) $row['status']) ?>"><?= e((string) $row['status']) ?></span>
+                                    <?php $rowCode = status_code($row); ?>
+                                    <span class="status-pill" data-status="<?= e($rowCode) ?>" data-i18n="tickets.status.<?= e($rowCode) ?>"><?= e(__('tickets.status.' . $rowCode)) ?></span>
                                 </td>
                                 <td class="px-4 py-3 text-slate-700"><?= e((string) ($row['assigned_to'] ?: '—')) ?></td>
-                                <td class="px-4 py-3 text-xs text-slate-500"><?= e((string) $row['updated_at']) ?></td>
+                                <td class="px-4 py-3 text-xs text-slate-500" title="<?= e(format_date($row['updated_at'] ?? '')) ?>"><?= e(format_date($row['updated_at'] ?? '', 'relative')) ?></td>
                                 <td class="px-4 py-3">
                                     <a href="/?route=admin/ticket&amp;id=<?= (int) $row['id'] ?>" class="link" data-i18n="admin.open">Abrir</a>
                                 </td>

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Tickets\Repositories;
 
 use App\Core\ValueSet;
+use App\Helpers\Visibility;
+use App\Modules\Tickets\Services\EventText;
 use PDO;
 
 final class TicketEvent
@@ -25,7 +27,19 @@ final class TicketEvent
         string $visibility = 'ALL_PARTICIPANTS',
         ?array $meta = null
     ): int {
+        $visibility = Visibility::normalize($visibility);
         ValueSet::assert('visibility', $visibility);
+        $parsed = (new EventText())->parse($summary);
+        if ($parsed['key'] !== null) {
+            $meta ??= [];
+            $meta['key'] = $parsed['key'];
+            foreach ($parsed['params'] as $name => $value) {
+                if (!array_key_exists($name, $meta)) {
+                    $meta[$name] = $value;
+                }
+            }
+            $summary = $eventType !== '' ? $eventType : 'event';
+        }
         $stmt = $this->db->prepare(
             'INSERT INTO ticket_events
             (ticket_id, event_type, summary, actor_type, actor_name, visibility, meta_json)
@@ -53,6 +67,7 @@ final class TicketEvent
         $sql = 'SELECT * FROM ticket_events WHERE ticket_id = :ticket_id';
         $params = ['ticket_id' => $ticketId];
         if ($allowedVisibilities !== null && $allowedVisibilities !== []) {
+            $allowedVisibilities = Visibility::expandStored($allowedVisibilities);
             $placeholders = [];
             foreach (array_values($allowedVisibilities) as $i => $vis) {
                 $key = 'v' . $i;

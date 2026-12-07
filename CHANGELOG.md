@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Códigos de status do chamado (`status_code`, `close_reason`) e máquina `TicketStatusMachine`. A coluna antiga `status` permanece, com leitura compatível.
+- Visibilidade de mensagens reduzida a `internal` e `all`. Papéis, tipos de organização, eventos do histórico, datas (`Format::date`) e telefones passam a sair traduzidos. O campo Fax sai das telas; a coluna fica no banco.
 - Carregador de módulos (`App\Core\Kernel`, `Router`, `Container`, `EventDispatcher`, `FeatureFlags`, `Lang`, `ModuleLoader`, `Menu`). Cada capacidade em `app/Modules/<Nome>/` declara rotas, menu, eventos e feature flag no `module.php`. Contrato e como acrescentar um módulo em `docs/MODULOS.md`.
 - Eventos de domínio entre Tickets, Portal, RMA e Notifications: `ticket.created`, `ticket.status_changed`, `ticket.assigned`, `message.created`, `attachment.added`, `participant.invited`, `rma.issued`, `rma.status_changed`.
 - Services públicos para gravação entre módulos: `OrganizationsService`, `ParticipantsService`, `EquipmentService`.

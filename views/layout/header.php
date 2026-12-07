@@ -7,9 +7,15 @@ $currentPath = $currentPath ?? ($_GET['route'] ?? '/');
 if (!isset($authUser)) {
     $authUser = $_SESSION['auth_user'] ?? null;
 }
+$plsLocale = (($_COOKIE['pls_lang'] ?? '') === 'en-US') ? 'en-US' : 'pt-BR';
+$plsLangExport = [];
+$plsKernel = function_exists('app') ? app() : null;
+if ($plsKernel instanceof \App\Core\Kernel) {
+    $plsLangExport = $plsKernel->lang->all();
+}
 ?>
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="<?= $plsLocale === 'en-US' ? 'en' : 'pt-BR' ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -55,6 +61,7 @@ if (!isset($authUser)) {
     </script>
     <link rel="stylesheet" href="/assets/css/brand.css">
     <link rel="stylesheet" href="/css/app.css">
+    <script>window.PLS_LANG = <?= json_encode($plsLangExport, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
     <script src="/js/i18n.js" defer></script>
 </head>
 <body class="min-h-screen flex flex-col">

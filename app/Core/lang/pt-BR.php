@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'common.yes' => 'Sim',
+    'common.no' => 'Não',
+    'visibility.internal' => 'Nota interna',
+    'visibility.all' => 'Todos os participantes',
+    'dates.relative.now' => 'agora',
+    'dates.relative.minutes' => 'há {n} min',
+    'dates.relative.hours' => 'há {n} h',
+    'dates.relative.days' => 'há {n} d',
+    'org.type.prime' => 'Prime',
+    'org.type.distributor' => 'Distribuidor',
+    'org.type.end_customer' => 'Cliente final',
+    'org.role.requester' => 'Solicitante',
+    'org.role.distributor' => 'Distribuidor',
+    'org.role.end_customer' => 'Cliente final',
+    'org.role.prime_agent' => 'Equipe Prime',
+    'org.role.observer' => 'Observador',
+    'org.channel.direct_prime' => 'Venda direta Prime',
+    'org.channel.distributor' => 'Distribuidor',
+    'org.channel.unknown' => 'Não definido',
+    'client.channel.end_customer' => 'Cliente final',
+    'client.channel.distributor' => 'Distribuidor',
+    'client.channel.prime' => 'Equipe Prime',
+    'auth.role_admin' => 'Administrador Prime',
+    'auth.role_agent' => 'Equipe Prime',
+    'auth.role_distributor' => 'Distribuidor',
+    'client.phone_placeholder' => '+55 11 99999-9999',
+    'admin.notifications.attempts' => 'tentativas',
+    'admin.metric_criteria.stale' => 'Chamados abertos sem atualização há mais de {days} dias (updated_at).',
+    'admin.metric_criteria.first_response' => 'Média de horas entre abertura e a 1ª mensagem da equipe.',
+    'admin.metric_criteria.completion' => 'Média de horas até o encerramento (evento de status ou updated_at).',
+    'admin.metric_criteria.by_org' => 'Contagem de chamados agrupados pela organização vinculada.',
+    'admin.metric_criteria.rma_queue' => 'Chamado em andamento com RMA ou com RMA emitido.',
+];

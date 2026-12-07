@@ -52,7 +52,7 @@ if ($showAppVersion) {
                 </a>
             </p>
             <?php if ($companyPhone !== ''): ?>
-                <p><a class="site-footer__phone" href="tel:<?= htmlspecialchars($phoneHref, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($companyPhone, ENT_QUOTES, 'UTF-8') ?></a></p>
+                <p><a class="site-footer__phone" href="tel:<?= htmlspecialchars($phoneHref, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars(format_phone($companyPhone), ENT_QUOTES, 'UTF-8') ?></a></p>
             <?php endif; ?>
             <p class="site-footer__fine">&copy; <?= (int) $year ?> <?= htmlspecialchars($copyrightName, ENT_QUOTES, 'UTF-8') ?>. <span data-i18n="footer.rights">Todos os direitos reservados.</span></p>
             <?php if (!is_array($authUser)): ?>

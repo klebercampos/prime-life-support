@@ -64,4 +64,12 @@ final class Lang
         return isset($this->lines[$locale][$key])
             || ($locale !== 'pt-BR' && isset($this->lines['pt-BR'][$key]));
     }
+
+    /**
+     * @return array<string, array<string, string>>
+     */
+    public function all(): array
+    {
+        return $this->lines;
+    }
 }

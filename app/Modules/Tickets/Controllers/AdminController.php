@@ -18,6 +18,7 @@ use App\Models\Ticket;
 use App\Models\TicketEvent;
 use App\Models\TicketParticipant;
 use App\Modules\Participants\Services\ParticipantsService;
+use App\Modules\Tickets\Services\TicketStatus;
 use App\Models\User;
 use PDO;
 use Throwable;
@@ -53,7 +54,7 @@ final class AdminController
         $metrics = (new DashboardMetrics($this->db))->summary($filters['stale_days']);
         $statusCounts = $ticketModel->countByStatus();
         $newCount = $ticketModel->countNew();
-        $statuses = Ticket::STATUSES;
+        $statuses = Ticket::STATUS_CODES;
         $staffUsers = (new User($this->db))->listStaff(true);
         $agents = $this->agentFilterOptions($staffUsers);
         $distributors = $orgModel->list(Organization::TYPE_DISTRIBUTOR, true);
@@ -165,7 +166,7 @@ final class AdminController
         }
         $tickets = array_values($tickets);
         $newCount = 0;
-        $statuses = Ticket::STATUSES;
+        $statuses = Ticket::STATUS_CODES;
         $flash = flash_get('admin_success');
         $errors = flash_get('errors', []);
         $isDistributorPortal = true;
@@ -224,7 +225,7 @@ final class AdminController
             ? []
             : (new AccessToken($this->db))->listByTicket((int) $ticket['id'], AccessToken::PURPOSE_INVITE);
         $participantRoles = TicketParticipant::ROLES;
-        $statuses = Ticket::STATUSES;
+        $statuses = Ticket::STATUS_CODES;
         $staffUsers = $isDistributor ? [] : (new User($this->db))->listStaff(true);
         $agents = $this->agentFilterOptions($staffUsers);
         $visibilityOptions = Visibility::ALL;
@@ -557,6 +558,7 @@ final class AdminController
 
         $id = (int) ($_POST['ticket_id'] ?? 0);
         $status = trim((string) ($_POST['status'] ?? ''));
+        $closeReason = trim((string) ($_POST['close_reason'] ?? ''));
 
         $ticketModel = new Ticket($this->db);
         $ticket = $ticketModel->findById($id);
@@ -566,53 +568,56 @@ final class AdminController
             redirect('/?route=admin');
         }
 
-        if (!in_array($status, Ticket::STATUSES, true)) {
+        if (!TicketStatus::isKnown($status)) {
             flash_set('errors', ['admin.error.status' => true]);
             redirect('/?route=admin/ticket&id=' . $id);
         }
+        $parsed = TicketStatus::interpret($status);
+        $code = $parsed['code'];
+        if (!in_array($code, TicketStatus::TEAM_CODES, true)) {
+            flash_set('errors', ['admin.error.status' => true]);
+            redirect('/?route=admin/ticket&id=' . $id);
+        }
+        if ($code === TicketStatus::CLOSED) {
+            $closeReason = $closeReason !== '' ? $closeReason : ($parsed['close_reason'] ?? TicketStatus::COMPLETED);
+            if (!in_array($closeReason, TicketStatus::CLOSE_REASONS, true)) {
+                flash_set('errors', ['admin.error.status' => true]);
+                redirect('/?route=admin/ticket&id=' . $id);
+            }
+        } else {
+            $closeReason = null;
+        }
 
         try {
-            $prevStatus = (string) ($ticket['status'] ?? '');
-            if ($prevStatus === $status) {
+            $prevCode = TicketStatus::codeOf($ticket);
+            $prevReason = TicketStatus::reasonOf($ticket);
+            if ($prevCode === $code && $prevReason === $closeReason) {
                 flash_set('admin_success', 'status');
                 redirect('/?route=admin/ticket&id=' . $id);
             }
 
-            $ticketModel->updateStatus($id, $status);
+            $ticketModel->updateStatus($id, $code, [
+                'type' => 'agent',
+                'name' => (string) ($authUser['name'] ?? ''),
+                'close_reason' => $closeReason,
+            ]);
 
-            if (in_array($status, Ticket::CLOSED_STATUSES, true)) {
+            if ($code === TicketStatus::CLOSED) {
                 $ticketModel->markClosed(
                     $id,
                     (int) ($authUser['id'] ?? 0),
                     (string) ($authUser['name'] ?? '')
                 );
-            } elseif (in_array($prevStatus, Ticket::CLOSED_STATUSES, true)) {
+            } elseif ($prevCode === TicketStatus::CLOSED) {
                 $ticketModel->clearClosed($id);
             }
-
-            (new TicketEvent($this->db))->record(
-                $id,
-                'status_changed',
-                'Status: ' . $prevStatus . ' → ' . $status,
-                'agent',
-                (string) ($authUser['name'] ?? ''),
-                Visibility::ALL_PARTICIPANTS,
-                [
-                    'from' => $prevStatus,
-                    'to' => $status,
-                    'closed_at' => in_array($status, Ticket::CLOSED_STATUSES, true) ? date('c') : null,
-                    'closed_by_user_id' => in_array($status, Ticket::CLOSED_STATUSES, true)
-                        ? (int) ($authUser['id'] ?? 0)
-                        : null,
-                ]
-            );
 
             (new AuditLog($this->db))->record(
                 'status_changed',
                 'ticket',
                 (string) $id,
-                $prevStatus,
-                $status,
+                $prevCode,
+                $code,
                 (int) ($authUser['id'] ?? 0),
                 (string) ($authUser['email'] ?? ''),
                 client_ip()
@@ -622,8 +627,8 @@ final class AdminController
             $locale = ($_COOKIE['pls_lang'] ?? 'pt-BR') === 'en-US' ? 'en-US' : 'pt-BR';
             domain_event('ticket.status_changed', [
                 'ticket' => $fresh,
-                'from' => $prevStatus,
-                'to' => $status,
+                'from' => $prevCode,
+                'to' => $code,
                 'locale' => $locale,
                 'actor_email' => (string) ($authUser['email'] ?? ''),
             ]);
@@ -921,7 +926,7 @@ final class AdminController
     private function parseDashboardFilters(array $get): array
     {
         $status = trim((string) ($get['status'] ?? 'all'));
-        if ($status !== 'all' && !in_array($status, Ticket::STATUSES, true)) {
+        if ($status !== 'all' && !TicketStatus::isKnown($status)) {
             $status = 'all';
         }
 
