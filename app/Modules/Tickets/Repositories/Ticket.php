@@ -192,7 +192,8 @@ final class Ticket
                 LEFT JOIN organizations od ON od.id = t.distributor_organization_id
                 LEFT JOIN organizations oc ON oc.id = t.end_customer_organization_id
                 LEFT JOIN rma_records r ON r.ticket_id = t.id
-                WHERE 1=1';
+                WHERE 1=1
+                  AND (t.status_code IS NULL OR t.status_code <> \'unverified\')';
         $params = [];
 
         if ($status !== null && $status !== '' && $status !== 'all') {
@@ -297,6 +298,9 @@ final class Ticket
                 'status' => (string) ($row['status'] ?? ''),
                 'status_code' => (string) ($row['status_code'] ?? ''),
             ]);
+            if ($code === TicketStatus::UNVERIFIED) {
+                continue;
+            }
             if (!isset($out[$code])) {
                 $out[$code] = 0;
             }
@@ -307,7 +311,11 @@ final class Ticket
 
     public function countNew(): int
     {
-        $stmt = $this->db->query('SELECT COUNT(*) FROM tickets WHERE is_notified = 0');
+        $stmt = $this->db->query(
+            "SELECT COUNT(*) FROM tickets
+             WHERE is_notified = 0
+               AND (status_code IS NULL OR status_code <> 'unverified')"
+        );
         return (int) $stmt->fetchColumn();
     }
 
@@ -326,6 +334,7 @@ final class Ticket
              INNER JOIN customers c ON c.id = t.customer_id
              INNER JOIN products p ON p.id = t.product_id
              WHERE p.serial_number = :serial
+               AND (t.status_code IS NULL OR t.status_code <> \'unverified\')
              ORDER BY t.created_at DESC, t.id DESC'
         );
         $stmt->execute(['serial' => $serial]);
@@ -619,8 +628,11 @@ final class Ticket
              INNER JOIN customers c ON c.id = t.customer_id
              INNER JOIN products p ON p.id = t.product_id
              LEFT JOIN ticket_participants tp ON tp.ticket_id = t.id
-             WHERE t.distributor_organization_id = :org_id
-                OR (tp.organization_id = :org_id2 AND tp.participant_role = \'distributor\' AND tp.can_view = 1)
+             WHERE (t.status_code IS NULL OR t.status_code <> \'unverified\')
+               AND (
+                    t.distributor_organization_id = :org_id
+                    OR (tp.organization_id = :org_id2 AND tp.participant_role = \'distributor\' AND tp.can_view = 1)
+               )
              ORDER BY t.updated_at DESC, t.id DESC'
         );
         $stmt->execute(['org_id' => $organizationId, 'org_id2' => $organizationId]);
@@ -702,5 +714,88 @@ final class Ticket
     {
         $stmt = $this->db->prepare('UPDATE tickets SET updated_at = CURRENT_TIMESTAMP WHERE id = :id');
         $stmt->execute(['id' => $ticketId]);
+    }
+
+    public function markVerified(int $ticketId): void
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE tickets SET verified_at = UTC_TIMESTAMP(), updated_at = CURRENT_TIMESTAMP WHERE id = :id'
+        );
+        $stmt->execute(['id' => $ticketId]);
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function idsByCustomerEmail(string $email): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT t.id
+             FROM tickets t
+             INNER JOIN customers c ON c.id = t.customer_id
+             WHERE LOWER(c.email) = :email'
+        );
+        $stmt->execute(['email' => strtolower(trim($email))]);
+        $ids = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $ids[] = (int) $row['id'];
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @return list<array{id: int, customer_id: int, product_id: int}>
+     */
+    public function unverifiedOlderThan(int $hours): array
+    {
+        $hours = max(1, $hours);
+        $stmt = $this->db->query(
+            "SELECT id, customer_id, product_id
+             FROM tickets
+             WHERE status_code = 'unverified'
+               AND created_at < (NOW() - INTERVAL {$hours} HOUR)"
+        );
+        $rows = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $rows[] = [
+                'id' => (int) $row['id'],
+                'customer_id' => (int) $row['customer_id'],
+                'product_id' => (int) $row['product_id'],
+            ];
+        }
+
+        return $rows;
+    }
+
+    public function deleteById(int $ticketId): void
+    {
+        $stmt = $this->db->prepare('DELETE FROM tickets WHERE id = :id');
+        $stmt->execute(['id' => $ticketId]);
+    }
+
+    public function deleteProductIfOrphan(int $productId): void
+    {
+        $stmt = $this->db->prepare(
+            'DELETE FROM products
+             WHERE id = :id
+               AND NOT EXISTS (SELECT 1 FROM tickets WHERE product_id = :id2)'
+        );
+        $stmt->execute(['id' => $productId, 'id2' => $productId]);
+    }
+
+    public function deleteCustomerIfOrphan(int $customerId): void
+    {
+        $stmt = $this->db->prepare(
+            'DELETE FROM customers
+             WHERE id = :id
+               AND NOT EXISTS (SELECT 1 FROM tickets WHERE customer_id = :id2)
+               AND NOT EXISTS (SELECT 1 FROM products WHERE customer_id = :id3)'
+        );
+        $stmt->execute([
+            'id' => $customerId,
+            'id2' => $customerId,
+            'id3' => $customerId,
+        ]);
     }
 }

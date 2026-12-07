@@ -22,6 +22,10 @@ return [
     ],
     'events' => [
         'ticket.created' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onTicketCreated'],
+        'ticket.verification_requested' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onVerificationRequested'],
+        'ticket.verified' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onTicketVerified'],
+        'participant.verified' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onParticipantVerified'],
+        'access.link_requested' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onAccessLinkRequested'],
         'ticket.status_changed' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onStatusChanged'],
         'ticket.assigned' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onAssigned'],
         'message.created' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onMessageCreated'],

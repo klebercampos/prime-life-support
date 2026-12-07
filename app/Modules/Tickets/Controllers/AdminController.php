@@ -187,7 +187,7 @@ final class AdminController
         $ticketModel = new Ticket($this->db);
         $ticket = $id > 0 ? $ticketModel->findById($id) : null;
 
-        if ($ticket === null) {
+        if ($ticket === null || TicketStatus::codeOf($ticket) === TicketStatus::UNVERIFIED) {
             flash_set('errors', ['admin.error.not_found' => true]);
             redirect('/?route=admin');
         }
@@ -446,7 +446,10 @@ final class AdminController
         $ticketId = (int) ($_POST['ticket_id'] ?? 0);
         $participantId = (int) ($_POST['participant_id'] ?? 0);
         if ($participantId > 0) {
-            (new ParticipantsService($this->db))->remove($participantId);
+            $removedEmail = (new ParticipantsService($this->db))->retire($participantId);
+            if (is_string($removedEmail) && $removedEmail !== '') {
+                (new \App\Modules\Access\Services\ParticipantSession($this->db))->revokeEmail($removedEmail);
+            }
             (new TicketEvent($this->db))->record(
                 $ticketId,
                 'participant_removed',
@@ -478,6 +481,20 @@ final class AdminController
         $ticketModel = new Ticket($this->db);
         $ticket = $ticketModel->findById($ticketId);
         if ($ticket === null || $email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            flash_set('errors', ['admin.error.invite' => true]);
+            redirect('/?route=admin/ticket&id=' . $ticketId);
+        }
+
+        $participantRole = $viewerRole === 'distributor' ? 'distributor' : 'end_customer';
+        $added = (new ParticipantsService($this->db))->addEmail(
+            $ticketId,
+            $email,
+            $email,
+            'pending',
+            $participantRole,
+            (new \App\Modules\Access\Services\AccessConfig())->maxParticipants()
+        );
+        if ($added <= 0) {
             flash_set('errors', ['admin.error.invite' => true]);
             redirect('/?route=admin/ticket&id=' . $ticketId);
         }

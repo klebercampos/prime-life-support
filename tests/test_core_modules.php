@@ -69,7 +69,7 @@ assertTrue($flags->enabled('module.does_not_exist.enabled', true), 'Flag ausente
 
 $required = ['name', 'version', 'depends', 'routes', 'permissions', 'menu', 'events', 'flag', 'migrations'];
 $expected = [
-    'Attachments', 'Dashboard', 'Equipment', 'Notifications', 'Organizations',
+    'Access', 'Attachments', 'Dashboard', 'Equipment', 'Notifications', 'Organizations',
     'Participants', 'Portal', 'Rma', 'Tickets', 'Users',
 ];
 $loadedNames = [];

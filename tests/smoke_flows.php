@@ -195,40 +195,47 @@ $stored = smoke_request($sessionPath, $publicSession, 'POST', 'ticket/store', []
     'purchase_origin' => 'Outros',
     'issue_description' => $issue,
 ]);
-assertTrue(location_has($stored['location'], 'ticket/receipt'), 'Abertura redireciona para o comprovante');
-$protocol = '';
-if (preg_match('/protocol=([^&]+)/', $stored['location'], $m)) {
-    $protocol = urldecode($m[1]);
-}
-assertTrue($protocol !== '', 'Comprovante recebe o protocolo');
+assertTrue(location_has($stored['location'], 'access/verify'), 'Abertura pública pede confirmação de e-mail');
+assertTrue(!location_has($stored['location'], 'protocol='), 'Abertura pública não devolve o protocolo na URL');
 
-$receipt = smoke_request($sessionPath, $publicSession, 'GET', 'ticket/receipt', ['protocol' => $protocol]);
-assertTrue($receipt['code'] === 200 && $protocol !== '', 'Comprovante responde 200');
-assertTrue($protocol !== '' && str_contains($receipt['body'], $protocol), 'Comprovante mostra o protocolo');
+$publicRow = $pdo->prepare(
+    'SELECT t.id, t.protocol, t.status_code
+     FROM tickets t
+     INNER JOIN customers c ON c.id = t.customer_id
+     WHERE c.email = :email
+     ORDER BY t.id DESC
+     LIMIT 1'
+);
+$publicRow->execute(['email' => $email]);
+$publicTicket = $publicRow->fetch(PDO::FETCH_ASSOC);
+$publicProtocol = is_array($publicTicket) ? (string) $publicTicket['protocol'] : '';
+$publicTicketId = is_array($publicTicket) ? (int) $publicTicket['id'] : 0;
+assertTrue($publicProtocol !== '' && $publicTicketId > 0, 'Chamado público gravado no banco');
+assertTrue(is_array($publicTicket) && (string) $publicTicket['status_code'] === 'unverified', 'Chamado público fica unverified');
 
 section('Acompanhar');
 
 $trackForm = smoke_request($sessionPath, $publicSession, 'GET', 'ticket/track');
 assertTrue($trackForm['code'] === 200, 'Acompanhar responde 200');
-assertTrue(str_contains($trackForm['body'], 'name="protocol"'), 'Acompanhar pede o protocolo');
+assertTrue(str_contains($trackForm['body'], 'name="email"'), 'Acompanhar pede o e-mail');
+assertTrue(str_contains($trackForm['body'], 'name="protocol"'), 'Acompanhar pede o protocolo opcional');
 $trackCsrf = csrf_from($trackForm['body']);
 assertTrue($trackCsrf !== '', 'Acompanhar traz token CSRF');
 
 $lookup = smoke_request($sessionPath, $publicSession, 'POST', 'ticket/lookup', [], [
     '_csrf' => $trackCsrf,
-    'protocol' => $protocol,
+    'protocol' => $publicProtocol,
     'email' => $email,
 ]);
-assertTrue(location_has($lookup['location'], 'ticket/track'), 'Consulta redireciona para o acompanhamento');
-assertTrue(location_has($lookup['location'], rawurlencode($protocol)) || location_has($lookup['location'], $protocol), 'Consulta preserva o protocolo');
+assertTrue(location_has($lookup['location'], 'ticket/track'), 'Consulta redireciona para o pedido de link');
+assertTrue(!location_has($lookup['location'], $publicProtocol), 'Consulta não abre o chamado pelo protocolo');
 
 $tracked = smoke_request($sessionPath, $publicSession, 'GET', 'ticket/track', [
-    'protocol' => $protocol,
+    'protocol' => $publicProtocol,
     'email' => $email,
 ]);
-assertTrue($tracked['code'] === 200 && $protocol !== '', 'Acompanhamento do chamado responde 200');
-assertTrue($protocol !== '' && str_contains($tracked['body'], $protocol), 'Acompanhamento mostra o protocolo');
-assertTrue($protocol !== '' && str_contains($tracked['body'], $issue), 'Acompanhamento mostra o problema');
+assertTrue($tracked['code'] === 200, 'Pedido de link responde 200');
+assertTrue(!str_contains($tracked['body'], $issue), 'Protocolo e e-mail digitados não mostram o problema');
 
 section('Painel, detalhe, RMA, notificações, organizações, usuários, histórico');
 
@@ -264,12 +271,49 @@ foreach ([
     assertTrue(str_contains($dashboard['body'], $menuBit), 'Menu do painel contém ' . $menuBit);
 }
 assertTrue(!str_contains($dashboard['body'], 'data-i18n="nav.distributor_portal"'), 'Admin não vê o portal do distribuidor');
+assertTrue($publicProtocol !== '' && !str_contains($dashboard['body'], $publicProtocol), 'Painel não mostra chamado unverified');
+
+$hidden = smoke_request($sessionPath, $staffSession, 'GET', 'admin/ticket', ['id' => (string) $publicTicketId], [], $staff);
+assertTrue(location_has($hidden['location'], 'route=admin'), 'Detalhe de chamado unverified não abre');
+
+$staffCreate = smoke_request($sessionPath, $staffSession, 'GET', 'ticket/create', [], [], $staff);
+$staffCsrf = csrf_from($staffCreate['body']);
+$staffEmail = "smoke.staff.{$unique}@example.test";
+$staffStored = smoke_request($sessionPath, $staffSession, 'POST', 'ticket/store', [], [
+    '_csrf' => $staffCsrf,
+    'opened_by_channel' => 'prime',
+    'company_name' => $company . ' Staff',
+    'account_number' => '',
+    'contact_person' => 'Smoke Staff Contact',
+    'email' => $staffEmail,
+    'phone' => '+1 555 0101',
+    'address' => '2 Test Street',
+    'city' => 'Boca Raton',
+    'state' => 'FL',
+    'zip_code' => '33431',
+    'fax' => '',
+    'product_name' => 'Microscopio Smoke Staff',
+    'brand' => 'Prime',
+    'model' => 'SM-2',
+    'item_number' => '',
+    'serial_number' => 'SMK-S-' . $unique,
+    'purchase_date' => '',
+    'purchase_origin' => 'Outros',
+    'issue_description' => $issue . ' equipe',
+], $staff);
+assertTrue(location_has($staffStored['location'], 'ticket/receipt'), 'Abertura da equipe redireciona para o comprovante');
+$protocol = '';
+if (preg_match('/protocol=([^&]+)/', $staffStored['location'], $m)) {
+    $protocol = urldecode($m[1]);
+}
+assertTrue($protocol !== '', 'Comprovante da equipe recebe o protocolo');
 
 $ticketId = 0;
-$idStmt = $pdo->prepare('SELECT id FROM tickets WHERE protocol = :p LIMIT 1');
+$idStmt = $pdo->prepare('SELECT id, status_code FROM tickets WHERE protocol = :p LIMIT 1');
 $idStmt->execute(['p' => $protocol]);
-$ticketId = (int) $idStmt->fetchColumn();
-assertTrue($ticketId > 0, 'Chamado gravado no banco');
+$staffTicket = $idStmt->fetch(PDO::FETCH_ASSOC);
+$ticketId = is_array($staffTicket) ? (int) $staffTicket['id'] : 0;
+assertTrue($ticketId > 0 && is_array($staffTicket) && (string) $staffTicket['status_code'] === 'open', 'Chamado da equipe nasce open');
 
 $detail = smoke_request($sessionPath, $staffSession, 'GET', 'admin/ticket', ['id' => (string) $ticketId], [], $staff);
 assertTrue($detail['code'] === 200 && $ticketId > 0, 'Detalhe do chamado responde 200');

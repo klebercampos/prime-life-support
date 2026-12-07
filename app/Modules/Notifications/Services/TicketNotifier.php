@@ -154,6 +154,54 @@ final class TicketNotifier
     }
 
     /**
+     * Staff notice only. Used when the customer was already told by the verification e-mail.
+     *
+     * @param array<string, mixed> $ticket
+     * @return array{internal_count: int}
+     */
+    public function onTicketAvailableToStaff(array $ticket, string $locale = 'pt-BR'): array
+    {
+        $out = ['internal_count' => 0];
+        $ticketId = (int) ($ticket['id'] ?? 0);
+        $tplInternal = $this->templates->ticketOpenedInternal($ticket, $locale);
+        foreach ($this->users->listStaff(true) as $staff) {
+            $to = strtolower(trim((string) ($staff['email'] ?? '')));
+            if ($to === '') {
+                continue;
+            }
+            try {
+                $res = $this->notifications->enqueue([
+                    'ticket_id' => $ticketId,
+                    'event_type' => 'ticket_opened',
+                    'template_key' => 'ticket_opened_internal',
+                    'recipient_email' => $to,
+                    'recipient_name' => (string) ($staff['name'] ?? ''),
+                    'subject' => $tplInternal['subject'],
+                    'body_html' => $tplInternal['body_html'],
+                    'body_text' => $tplInternal['body_text'],
+                    'visibility' => Visibility::PRIVATE_INTERNAL,
+                    'dedupe_key' => $this->notifications->buildDedupeKey(
+                        'ticket_opened',
+                        'ticket_opened_internal',
+                        $ticketId,
+                        $to
+                    ),
+                    'meta' => [
+                        'staff_user_id' => (int) ($staff['id'] ?? 0),
+                        'protocol' => $ticket['protocol'] ?? null,
+                    ],
+                ]);
+                if (!empty($res['ok']) && empty($res['duplicate'])) {
+                    $out['internal_count']++;
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Notify assignee only (no external participants).
      *
      * @param array<string, mixed> $ticket

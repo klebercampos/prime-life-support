@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace App\Modules\Portal\Controllers;
 
+use App\Helpers\Auth;
 use App\Helpers\FileStorage;
-use App\Helpers\Mailer;
 use App\Helpers\TicketOrganizationSync;
 use App\Helpers\Visibility;
-use App\Models\AccessToken;
 use App\Models\Customer;
 use App\Models\Organization;
+use App\Modules\Access\Services\MagicLinkService;
+use App\Modules\Access\Services\ParticipantAccess;
+use App\Modules\Access\Services\ParticipantGate;
+use App\Modules\Access\Services\StaffOpening;
+use App\Modules\Access\Services\TokenExchange;
+use App\Modules\Access\Services\VerificationService;
 use App\Modules\Equipment\Services\EquipmentService;
+use App\Modules\Tickets\Services\TicketStatus;
 use App\Models\Ticket;
 use App\Models\TicketEvent;
 use PDO;
@@ -76,11 +82,13 @@ final class TicketController
         $equipment = new EquipmentService($this->db);
         $ticketModel = new Ticket($this->db);
         $eventModel = new TicketEvent($this->db);
-        $tokenModel = new AccessToken($this->db);
 
         $protocol = '';
         $ticketId = 0;
-        $customerInvitePlain = null;
+        $auth = new Auth($this->db, $this->config);
+        $staffUser = $auth->user();
+        $isStaff = is_array($staffUser)
+            && in_array((string) ($staffUser['role'] ?? ''), [Auth::ROLE_ADMIN, Auth::ROLE_AGENT], true);
 
         try {
             $this->db->beginTransaction();
@@ -115,7 +123,7 @@ final class TicketController
                 'customer_id' => $customerId,
                 'product_id' => $productId,
                 'issue_description' => $data['issue_description'],
-                'status' => 'Aberto',
+                'status' => $isStaff ? TicketStatus::OPEN : TicketStatus::UNVERIFIED,
                 'is_notified' => false,
                 'opened_by_channel' => $data['opened_by_channel'],
             ]);
@@ -149,28 +157,6 @@ final class TicketController
                 ['opened_by_channel' => $data['opened_by_channel'], 'purchase_origin' => $data['purchase_origin']]
             );
 
-            $inviteTtl = (int) ($this->config['security']['invite_ttl'] ?? 2_592_000); // 30 days
-            $customerInvite = $tokenModel->create(
-                AccessToken::PURPOSE_INVITE,
-                $ticketId,
-                null,
-                $data['email'],
-                null,
-                $inviteTtl,
-                'end_customer'
-            );
-            $customerInvitePlain = $customerInvite['plain'];
-
-            $eventModel->record(
-                $ticketId,
-                'invite_created',
-                'Access invite created for ' . $data['email'],
-                'system',
-                'system',
-                Visibility::PRIVATE_INTERNAL,
-                ['email' => $data['email'], 'viewer_role' => 'end_customer']
-            );
-
             $this->db->commit();
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -189,37 +175,54 @@ final class TicketController
             'email' => $data['email'],
             'product_name' => $data['product_name'],
             'issue_description' => $data['issue_description'],
-            'status' => 'Aberto',
+            'status' => $isStaff ? 'Aberto' : 'Aberto',
+            'status_code' => $isStaff ? TicketStatus::OPEN : TicketStatus::UNVERIFIED,
             'opened_by_channel' => $data['opened_by_channel'],
             'created_at' => date('Y-m-d H:i:s'),
         ];
 
         $locale = $this->detectLocale();
-        $notified = domain_event('ticket.created', [
-            'ticket' => $ticket,
-            'invite_token' => is_string($customerInvitePlain) ? $customerInvitePlain : null,
-            'locale' => $locale,
-        ]);
-        $notifyResult = is_array($notified[0] ?? null) ? $notified[0] : [];
+        $colleagues = $this->parseEmails((string) ($_POST['also_notify'] ?? ''));
 
-        $mailMode = 'queued';
-        if (!empty($notifyResult['confirmation']['processed'])) {
-            $mailMode = 'queued_sent';
-        } elseif (($notifyResult['confirmation']['ok'] ?? false) === true) {
+        if ($isStaff) {
+            (new StaffOpening($this->db))->complete(
+                $ticket,
+                $data['email'],
+                $data['contact_person'],
+                $colleagues,
+                $locale
+            );
+            $notified = domain_event('ticket.created', [
+                'ticket' => $ticket,
+                'locale' => $locale,
+            ]);
+            $notifyResult = is_array($notified[0] ?? null) ? $notified[0] : [];
             $mailMode = 'queued';
-        } elseif (($this->config['mail']['host'] ?? '') === '') {
-            $mailMode = 'local_log';
+            if (!empty($notifyResult['confirmation']['processed'])) {
+                $mailMode = 'queued_sent';
+            } elseif (($notifyResult['confirmation']['ok'] ?? false) === true) {
+                $mailMode = 'queued';
+            } elseif (($this->config['mail']['host'] ?? '') === '') {
+                $mailMode = 'local_log';
+            }
+            flash_set('success_ticket', [
+                'protocol' => $protocol,
+                'email' => $data['email'],
+                'mail_mode' => $mailMode,
+                'internal_notified' => (int) ($notifyResult['internal_count'] ?? 0),
+            ]);
+            redirect('/?route=ticket/receipt&protocol=' . urlencode($protocol));
         }
 
-        flash_set('success_ticket', [
-            'protocol' => $protocol,
-            'email' => $data['email'],
-            'mail_mode' => $mailMode,
-            'access_token' => $customerInvitePlain,
-            'internal_notified' => (int) ($notifyResult['internal_count'] ?? 0),
-        ]);
-
-        redirect('/?route=ticket/receipt&protocol=' . urlencode($protocol));
+        (new VerificationService($this->db))->begin(
+            $ticketId,
+            $data['email'],
+            $data['contact_person'],
+            $colleagues,
+            $locale
+        );
+        flash_set('access_notice', 'access.verify.sent');
+        redirect('/?route=access/verify');
     }
 
     public function receipt(): void
@@ -246,98 +249,32 @@ final class TicketController
 
     public function track(): void
     {
-        $pageTitle = 'Acompanhar Chamado | ' . ($this->config['app']['name'] ?? 'Prime Life Science');
+        $token = trim((string) ($_GET['token'] ?? ''));
+        if ($token !== '') {
+            header('Referrer-Policy: no-referrer');
+            $result = (new TokenExchange($this->db))->redeem($token);
+            if (empty($result['ok'])) {
+                flash_set('errors', ['access.error.link_invalid' => true]);
+                redirect('/?route=access/link');
+            }
+            $id = (int) ($result['ticket_id'] ?? 0);
+            redirect($id > 0 ? '/?route=access/ticket&id=' . $id : '/?route=access/tickets');
+        }
+
+        $pageTitle = __('access.link.title') . ' | ' . ($this->config['app']['name'] ?? '');
         $currentPath = 'ticket/track';
         $config = $this->config;
         $errors = flash_get('errors', []);
-        $old = flash_get('old', []);
-        $ticket = null;
-        $messages = [];
-        $attachments = [];
-        $events = [];
-        $viewer = 'end_customer';
-        $accessTokenPlain = trim((string) ($_GET['token'] ?? ($old['token'] ?? '')));
-
-        $protocol = trim((string) ($_GET['protocol'] ?? ($old['protocol'] ?? '')));
-        $email = trim((string) ($_GET['email'] ?? ($old['email'] ?? '')));
-
-        $ticketModel = new Ticket($this->db);
-        $eventModel = new TicketEvent($this->db);
-        $tokenModel = new AccessToken($this->db);
-
-        if ($accessTokenPlain !== '') {
-            header('Referrer-Policy: no-referrer');
-            $tokenRow = $tokenModel->findValid($accessTokenPlain);
-            if ($tokenRow === null || empty($tokenRow['ticket_id'])) {
-                $errors['client.error.invite_invalid'] = true;
-            } else {
-                $ticket = $ticketModel->findById((int) $tokenRow['ticket_id']);
-                if ($ticket === null) {
-                    $errors['client.error.not_found'] = true;
-                } else {
-                    $viewer = (string) ($tokenRow['viewer_role'] ?? 'end_customer');
-                    $ttl = (int) ($this->config['security']['ticket_access_ttl'] ?? 14400);
-                    grant_ticket_access(
-                        (int) $ticket['id'],
-                        (string) ($tokenRow['email'] ?? ''),
-                        $ttl,
-                        $viewer
-                    );
-                    $tokenModel->markUsed((int) $tokenRow['id']);
-                    // Drop token from the URL after exchanging for a session (keeps invite links working once).
-                    if (empty($_GET['keep_token'])) {
-                        redirect('/?route=ticket/track');
-                    }
-                    $allowed = Visibility::allowedForViewer($viewer);
-                    $messages = $ticketModel->getMessages((int) $ticket['id'], false, $allowed);
-                    $attachments = $ticketModel->getAttachments((int) $ticket['id'], $allowed);
-                    $events = $eventModel->listByTicket((int) $ticket['id'], $allowed);
-                }
-            }
-        } elseif ($protocol !== '' && $email !== '') {
-            $ticket = $ticketModel->findByProtocolAndEmail($protocol, $email);
-            if ($ticket === null) {
-                $errors['client.error.not_found'] = true;
-            } else {
-                $viewer = 'end_customer';
-                $ttl = (int) ($this->config['security']['ticket_access_ttl'] ?? 14400);
-                grant_ticket_access((int) $ticket['id'], $email, $ttl, $viewer);
-                $allowed = Visibility::allowedForViewer($viewer);
-                $messages = $ticketModel->getMessages((int) $ticket['id'], false, $allowed);
-                $attachments = $ticketModel->getAttachments((int) $ticket['id'], $allowed);
-                $events = $eventModel->listByTicket((int) $ticket['id'], $allowed);
-            }
-        } elseif (!empty($_SESSION['ticket_access']) && is_array($_SESSION['ticket_access'])) {
-            // Resume a valid participant session after invite token exchange.
-            foreach ($_SESSION['ticket_access'] as $tid => $meta) {
-                $tid = (int) $tid;
-                $viewer = ticket_access_viewer($tid);
-                if ($viewer === null) {
-                    continue;
-                }
-                $ticket = $ticketModel->findById($tid);
-                if ($ticket === null) {
-                    continue;
-                }
-                $allowed = Visibility::allowedForViewer($viewer);
-                $messages = $ticketModel->getMessages($tid, false, $allowed);
-                $attachments = $ticketModel->getAttachments($tid, $allowed);
-                $events = $eventModel->listByTicket($tid, $allowed);
-                break;
-            }
-        }
-
-        $flashMessage = flash_get('track_success');
-
+        $notice = flash_get('access_notice');
         require dirname(__DIR__, 4) . '/views/layout/header.php';
-        require dirname(__DIR__) . '/Views/track_ticket.php';
+        require dirname(__DIR__, 2) . '/Access/Views/link.php';
         require dirname(__DIR__, 4) . '/views/layout/footer.php';
     }
 
     public function lookup(): void
     {
         if (!csrf_verify($_POST['_csrf'] ?? null)) {
-            flash_set('errors', ['client.error.csrf' => true]);
+            flash_set('errors', ['access.error.csrf' => true]);
             redirect('/?route=ticket/track');
         }
 
@@ -346,18 +283,13 @@ final class TicketController
         $token = trim((string) ($_POST['token'] ?? ''));
 
         if ($token !== '') {
-            redirect('/?route=ticket/track&token=' . urlencode($token));
+            header('Referrer-Policy: no-referrer');
+            redirect('/?route=access/enter&token=' . urlencode($token));
         }
 
-        flash_set('old', ['protocol' => $protocol, 'email' => $email]);
-
-        if ($protocol === '' || $email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            flash_set('errors', ['client.error.track_required' => true]);
-            redirect('/?route=ticket/track');
-        }
-
-        // Keep legacy lookup working; prefer token links for new invites.
-        redirect('/?route=ticket/track&protocol=' . urlencode($protocol) . '&email=' . urlencode($email));
+        (new MagicLinkService($this->db))->request($email, $protocol !== '' ? $protocol : null, client_ip());
+        flash_set('access_notice', 'access.magic.sent');
+        redirect('/?route=ticket/track');
     }
 
     public function addMessage(): void
@@ -367,42 +299,25 @@ final class TicketController
             redirect('/?route=ticket/track');
         }
 
-        $protocol = strtoupper(trim((string) ($_POST['protocol'] ?? '')));
-        $email = trim((string) ($_POST['email'] ?? ''));
-        $token = trim((string) ($_POST['token'] ?? ''));
         $message = trim((string) ($_POST['message'] ?? ''));
+        $ticketId = (int) ($_POST['ticket_id'] ?? 0);
+        $email = (new ParticipantGate($this->db))->email() ?? '';
+        $gate = new ParticipantAccess($this->db);
+        if ($email === '' || !$gate->canOpen($ticketId, $email)) {
+            flash_set('errors', ['access.error.unavailable' => true]);
+            redirect('/?route=access/link');
+        }
 
         $ticketModel = new Ticket($this->db);
         $eventModel = new TicketEvent($this->db);
-        $tokenModel = new AccessToken($this->db);
-        $ticket = null;
+        $ticket = $ticketModel->findById($ticketId);
         $viewer = 'end_customer';
-        $redirectQs = '';
+        $redirectQs = 'id=' . $ticketId;
         $tokenRow = null;
 
-        if ($token !== '') {
-            $tokenRow = $tokenModel->findValid($token);
-            if ($tokenRow !== null && !empty($tokenRow['ticket_id'])) {
-                $ticket = $ticketModel->findById((int) $tokenRow['ticket_id']);
-                $viewer = (string) ($tokenRow['viewer_role'] ?? 'end_customer');
-                $redirectQs = 'token=' . urlencode($token);
-            }
-        }
-
         if ($ticket === null) {
-            $ticket = $ticketModel->findByProtocolAndEmail($protocol, $email);
-            $redirectQs = 'protocol=' . urlencode($protocol) . '&email=' . urlencode($email);
-        }
-
-        if ($ticket === null) {
-            flash_set('errors', ['client.error.not_found' => true]);
-            flash_set('old', ['protocol' => $protocol, 'email' => $email, 'token' => $token]);
-            redirect('/?route=ticket/track');
-        }
-
-        $sessionViewer = ticket_access_viewer((int) $ticket['id']);
-        if ($sessionViewer !== null) {
-            $viewer = $sessionViewer;
+            flash_set('errors', ['access.error.unavailable' => true]);
+            redirect('/?route=access/tickets');
         }
 
         $errors = [];
@@ -417,7 +332,7 @@ final class TicketController
 
         if ($errors !== []) {
             flash_set('errors', $errors);
-            redirect('/?route=ticket/track&' . $redirectQs);
+            redirect('/?route=access/ticket&' . $redirectQs);
         }
 
         $visibility = $viewer === 'distributor' ? Visibility::DISTRIBUTOR : Visibility::ALL_PARTICIPANTS;
@@ -455,7 +370,7 @@ final class TicketController
                 $this->db->rollBack();
             }
             flash_set('errors', ['client.error.save' => true]);
-            redirect('/?route=ticket/track&' . $redirectQs);
+            redirect('/?route=access/ticket&' . $redirectQs);
         }
 
         $locale = $this->detectLocale();
@@ -487,8 +402,8 @@ final class TicketController
             ]);
         }
 
-        flash_set('track_success', true);
-        redirect('/?route=ticket/track&' . $redirectQs);
+        flash_set('access_notice', 'access.ticket.sent');
+        redirect('/?route=access/ticket&' . $redirectQs);
     }
 
     /**
@@ -714,6 +629,23 @@ final class TicketController
             (string) $this->config['app']['root_path'],
             $this->config['company'] ?? []
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function parseEmails(string $raw): array
+    {
+        $parts = preg_split('/[\s,;]+/', $raw) ?: [];
+        $out = [];
+        foreach ($parts as $part) {
+            $part = strtolower(trim((string) $part));
+            if ($part !== '' && filter_var($part, FILTER_VALIDATE_EMAIL)) {
+                $out[$part] = $part;
+            }
+        }
+
+        return array_values($out);
     }
 
     private function detectLocale(): string

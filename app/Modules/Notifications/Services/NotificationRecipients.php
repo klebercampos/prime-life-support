@@ -103,9 +103,13 @@ final class NotificationRecipients
             if (empty($p['can_view'])) {
                 continue;
             }
+            $status = (string) ($p['status'] ?? 'active');
+            if ($status !== '' && $status !== 'active') {
+                continue;
+            }
             $role = (string) ($p['participant_role'] ?? '');
-            $email = (string) (($p['contact_email'] ?? '') ?: ($p['user_email'] ?? ''));
-            $name = (string) (($p['contact_name'] ?? '') ?: ($p['user_name'] ?? ''));
+            $email = (string) (($p['email'] ?? '') ?: ($p['contact_email'] ?? '') ?: ($p['user_email'] ?? ''));
+            $name = (string) (($p['name'] ?? '') ?: ($p['contact_name'] ?? '') ?: ($p['user_name'] ?? ''));
 
             if ($includeCustomer && in_array($role, ['end_customer', 'requester'], true)) {
                 $add($email, $name, 'end_customer');

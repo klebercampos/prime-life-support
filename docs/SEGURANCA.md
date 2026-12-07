@@ -45,7 +45,13 @@ Documento do que o aplicativo já aplica e do que depende de infraestrutura (voc
 - `App\Core\RateLimiter` + tabela `rate_limits` (chave + janela). Usado no login e na recuperação de senha; disponível para prompts seguintes.
 
 ### Acompanhamento público
-- Fluxo atual (protocolo+e-mail / convite) mantido até o Prompt 6. Convites já enviados continuam válidos até expirar; após o primeiro uso o token é trocado por sessão e some da URL.
+- O cliente externo não tem conta nem senha. O acompanhamento é por link mágico (30 minutos, uso único) depois da confirmação do e-mail. Protocolo e e-mail digitados não abrem o chamado; a resposta é a mesma quando o e-mail não existe.
+- Convites já enviados continuam válidos até expirar. O token sai da URL ao virar sessão (`Referrer-Policy: no-referrer`).
+- Chamado `unverified` não entra nas listas da equipe. A purga horária apaga os que passaram de `access.purge_hours` (padrão 48), inclusive anexos, e grava só contagens:
+
+```
+0 * * * * cd /var/www/prime-support/current && php scripts/purge_unverified.php >> storage/logs/purge_unverified.log 2>&1
+```
 
 ## O que VOCÊ precisa fazer na infraestrutura
 

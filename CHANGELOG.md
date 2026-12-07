@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Módulo Access: chamado público nasce `unverified` e só entra na fila depois da confirmação do e-mail (link ou código de 6 dígitos). Link mágico de uso único, participantes por e-mail e sessão isolada da equipe. Sem conta nem senha para cliente externo.
+- Tabelas `email_verifications` e `participant_sessions`; colunas de participante (`email`, `name`, `status`, `verified_at`) e de chamado (`verified_at`, `urgency`, `category`, `possible_duplicate_of`, `merged_into_ticket_id`); `access_tokens.ip`. Migration `202612070100_access_without_account`.
+- `scripts/purge_unverified.php` remove chamados `unverified` além de `access.purge_hours` (padrão 48), com anexos, e registra só contagens. Cron em `docs/SEGURANCA.md`.
+- Teste `tests/test_access.php`.
+
 - Códigos de status do chamado (`status_code`, `close_reason`) e máquina `TicketStatusMachine`. A coluna antiga `status` permanece, com leitura compatível.
 - Visibilidade de mensagens reduzida a `internal` e `all`. Papéis, tipos de organização, eventos do histórico, datas (`Format::date`) e telefones passam a sair traduzidos. O campo Fax sai das telas; a coluna fica no banco.
 - Carregador de módulos (`App\Core\Kernel`, `Router`, `Container`, `EventDispatcher`, `FeatureFlags`, `Lang`, `ModuleLoader`, `Menu`). Cada capacidade em `app/Modules/<Nome>/` declara rotas, menu, eventos e feature flag no `module.php`. Contrato e como acrescentar um módulo em `docs/MODULOS.md`.

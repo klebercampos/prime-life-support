@@ -60,6 +60,15 @@ final class FileController
             }
         }
 
+        if (!$allowed && !Visibility::isInternal($visibility)) {
+            $participantEmail = (new \App\Modules\Access\Services\ParticipantGate($this->db))->email();
+            if ($participantEmail !== null
+                && (new \App\Modules\Access\Services\ParticipantAccess($this->db))->canOpen($ticketId, $participantEmail)
+            ) {
+                $allowed = true;
+            }
+        }
+
         // Dedicated file_download tokens only — do not consume invite/ticket_access tokens here.
         if (!$allowed && $token !== '') {
             $tokenModel = new AccessToken($this->db);

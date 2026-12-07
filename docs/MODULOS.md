@@ -60,7 +60,7 @@ Nesta etapa o Tickets, o Portal e o RMA publicam; o Notifications escuta. Ticket
 | `rma.issued` | emissão | ouvinte vazio: hoje a emissão não envia e-mail |
 | `rma.status_changed` | ciclo de vida do RMA | ouvinte vazio, pelo mesmo motivo |
 
-Fora desta etapa: `ticket.merged`, verificação de e-mail e eventos do futuro módulo Access.
+O módulo Access publica `ticket.verification_requested`, `ticket.verified`, `participant.verified` e `access.link_requested`. O Notifications envia esses e-mails. `ticket.created` da abertura pública só dispara depois da confirmação do e-mail, com `staff_only` para a equipe. `ticket.merged` continua fora desta etapa.
 
 ## Services e repositórios
 
@@ -72,7 +72,7 @@ Código do mesmo módulo pode usar o próprio repositório. Outro módulo grava 
 
 Os `SELECT` com junção que já existiam (detalhe do ticket, indicadores do painel, RMA) permanecem no repositório da tela. Não foram reescritos.
 
-`Auth`, `Mailer`, `Visibility` e `AccessToken` ficam no Core (`src/Helpers` e `src/Models`) até o Prompt 6. Não há módulo Access. A tabela `access_tokens` continua servindo redefinição de senha e convite.
+`Auth`, `Mailer`, `Visibility` e `AccessToken` ficam no Core (`src/Helpers` e `src/Models`). O módulo Access usa a tabela `access_tokens` para link mágico (`login`) e confirmação (`verify`). Convite e redefinição de senha continuam nas mesmas linhas, com o hash e a expiração originais.
 
 As classes antigas `App\Controllers\*`, `App\Models\*` e `App\Helpers\*` que mudaram de pasta continuam existindo como `class_alias` no caminho antigo, para a suíte e os scripts que já as usam.
 
@@ -89,7 +89,8 @@ As classes antigas `App\Controllers\*`, `App\Models\*` e `App\Helpers\*` que mud
 | Tickets | Organizations, Equipment, Attachments, Participants | detalhe, status, atribuição, resposta da equipe |
 | Rma | Tickets, Equipment | emissão, impressão e ciclo de vida |
 | Dashboard | Tickets, Rma, Organizations | painel |
-| Portal | Tickets, Attachments, Equipment | home, abertura, comprovante e acompanhamento |
+| Portal | Tickets, Attachments, Equipment, Access | home, abertura, comprovante e acompanhamento |
+| Access | Tickets, Participants, Notifications | confirmação de e-mail, link mágico e sessão do participante |
 
 As telas da equipe de painel, equipamento, notificações e participantes ainda são métodos de `AdminController` (em Tickets). As `routes.php` desses módulos apontam para esses métodos. Separar o arquivo é o próximo corte, sem mudar a URL.
 
@@ -108,6 +109,5 @@ O teste `tests/test_core_modules.php` faz exatamente isso com um módulo Hello t
 ## O que esta etapa não muda
 
 - Textos visíveis e `data-i18n` das telas (Prompt 5).
+- Formulário final do portal e gerador de QR (Prompts 7 e 8).
 - Conta, senha ou login de cliente externo.
-- Módulo Access, verificação de e-mail e links mágicos (Prompt 6).
-- Schema. Nenhuma migration nova.

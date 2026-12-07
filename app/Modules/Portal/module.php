@@ -5,7 +5,7 @@ declare(strict_types=1);
 return [
     'name' => 'Portal',
     'version' => '1.0.0',
-    'depends' => ['Tickets', 'Attachments', 'Equipment'],
+    'depends' => ['Tickets', 'Attachments', 'Equipment', 'Access'],
     'routes' => __DIR__ . '/routes.php',
     'permissions' => [
         'portal.open' => ['public'],

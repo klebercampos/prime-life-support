@@ -47,7 +47,11 @@ final class DashboardMetrics
             'criteria' => $this->criteriaText($staleDays),
             'stale_days' => $staleDays,
             'stale_count' => $this->countStale($staleDays),
-            'new_count' => $this->scalar('SELECT COUNT(*) FROM tickets WHERE is_notified = 0'),
+            'new_count' => $this->scalar(
+                "SELECT COUNT(*) FROM tickets
+                 WHERE is_notified = 0
+                   AND (status_code IS NULL OR status_code <> 'unverified')"
+            ),
             'open_count' => $this->scalar(
                 "SELECT COUNT(*) FROM tickets
                  WHERE (status_code IS NULL OR status_code NOT IN ('closed','unverified'))
@@ -82,7 +86,8 @@ final class DashboardMetrics
             "SELECT COUNT(DISTINCT t.id)
              FROM tickets t
              LEFT JOIN rma_records r ON r.ticket_id = t.id
-             WHERE t.status_code = 'in_progress' OR t.status = 'Aguardando Envio RMA' OR r.id IS NOT NULL"
+             WHERE (t.status_code IS NULL OR t.status_code <> 'unverified')
+               AND (t.status_code = 'in_progress' OR t.status = 'Aguardando Envio RMA' OR r.id IS NOT NULL)"
         );
     }
 
@@ -93,6 +98,7 @@ final class DashboardMetrics
                     FROM tickets t
                     INNER JOIN ticket_messages m
                         ON m.ticket_id = t.id AND m.sender_type = 'AGENT'
+                    WHERE t.status_code IS NULL OR t.status_code <> 'unverified'
                     GROUP BY t.id
                 ) x";
         $value = $this->db->query($sql)->fetchColumn();
@@ -144,7 +150,9 @@ final class DashboardMetrics
     public function countByStatus(): array
     {
         $rows = $this->db->query(
-            'SELECT status, COUNT(*) AS total FROM tickets GROUP BY status'
+            "SELECT status, COUNT(*) AS total FROM tickets
+             WHERE status_code IS NULL OR status_code <> 'unverified'
+             GROUP BY status"
         )->fetchAll();
         $out = [];
         foreach ($rows as $row) {
@@ -165,6 +173,7 @@ final class DashboardMetrics
             "SELECT o.id AS organization_id, o.name, COUNT(t.id) AS total
              FROM tickets t
              INNER JOIN organizations o ON o.id = t.{$column}
+             WHERE t.status_code IS NULL OR t.status_code <> 'unverified'
              GROUP BY o.id, o.name
              ORDER BY total DESC, o.name ASC
              LIMIT 20"
