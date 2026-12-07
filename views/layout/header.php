@@ -7,9 +7,6 @@ $currentPath = $currentPath ?? ($_GET['route'] ?? '/');
 if (!isset($authUser)) {
     $authUser = $_SESSION['auth_user'] ?? null;
 }
-$navCurrent = static function (bool $active): string {
-    return $active ? ' site-nav__link is-current' : ' site-nav__link';
-};
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -66,21 +63,7 @@ $navCurrent = static function (bool $active): string {
         <?php $logoClass = 'brand-lockup__logo'; require dirname(__DIR__) . '/components/logo.php'; ?>
 
         <nav class="site-nav" aria-label="Main">
-            <a href="/?route=ticket/create" class="<?= $navCurrent($currentPath === 'ticket/create') ?>" data-i18n="nav.new_ticket">Abrir Chamado</a>
-            <a href="/?route=ticket/track" class="<?= $navCurrent($currentPath === 'ticket/track') ?>" data-i18n="nav.track_ticket">Acompanhar Chamado</a>
-            <?php if (is_array($authUser)): ?>
-                <?php if (($authUser['role'] ?? '') === 'distributor'): ?>
-                    <a href="/?route=admin" class="<?= $navCurrent($currentPath === 'admin' || str_starts_with((string) $currentPath, 'admin/ticket')) ?>" data-i18n="nav.distributor_portal">Portal Distribuidor</a>
-                <?php else: ?>
-                    <a href="/?route=admin" class="<?= $navCurrent($currentPath === 'admin' || str_starts_with((string) $currentPath, 'admin/ticket')) ?>" data-i18n="nav.admin">Painel Prime Life</a>
-                    <a href="/?route=admin/equipment" class="<?= $navCurrent($currentPath === 'admin/equipment') ?>" data-i18n="admin.equipment">Equipamento</a>
-                    <a href="/?route=admin/organizations" class="<?= $navCurrent(str_starts_with((string) $currentPath, 'admin/organizations')) ?>" data-i18n="nav.organizations">Organizações</a>
-                    <a href="/?route=admin/notifications" class="<?= $navCurrent($currentPath === 'admin/notifications') ?>" data-i18n="nav.notifications">Notificações</a>
-                    <?php if (($authUser['role'] ?? '') === 'admin'): ?>
-                        <a href="/?route=admin/users" class="<?= $navCurrent($currentPath === 'admin/users') ?>" data-i18n="nav.users">Usuários</a>
-                    <?php endif; ?>
-                <?php endif; ?>
-            <?php endif; ?>
+            <?= \App\Core\Menu::render(is_array($authUser) ? $authUser : null, (string) $currentPath) ?>
         </nav>
 
         <div class="lang-switch" role="group" aria-label="Language">

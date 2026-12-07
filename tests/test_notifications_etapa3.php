@@ -59,16 +59,18 @@ foreach ([
     assertTrue(file_exists($root . '/' . $rel), "Existe: {$rel}");
 }
 
-$index = (string) file_get_contents($root . '/public/index.php');
-assertTrue(str_contains($index, "case 'admin/assign'"), 'Rota admin/assign');
-assertTrue(str_contains($index, "case 'admin/claim'"), 'Rota admin/claim');
+require_once $root . '/tests/support/project_files.php';
+$index = app_route_blob($root);
+assertTrue(str_contains($index, "'admin/assign'"), 'Rota admin/assign');
+assertTrue(str_contains($index, "'admin/claim'"), 'Rota admin/claim');
 
-$detail = (string) file_get_contents($root . '/views/admin/ticket_detail.php');
+$detail = (string) file_get_contents($root . '/app/Modules/Tickets/Views/ticket_detail.php');
 assertTrue(str_contains($detail, 'admin/assign'), 'UI formulário atribuição');
 assertTrue(str_contains($detail, 'admin/claim'), 'UI assumir chamado');
 
-$storeSrc = (string) file_get_contents($root . '/src/Controllers/TicketController.php');
-assertTrue(str_contains($storeSrc, 'TicketNotifier'), 'Abertura usa TicketNotifier');
+$storeSrc = (string) file_get_contents($root . '/app/Modules/Portal/Controllers/TicketController.php');
+assertTrue(str_contains($storeSrc, "'ticket.created'"), 'Abertura publica ticket.created');
+assertTrue(!str_contains($storeSrc, 'TicketNotifier'), 'Abertura não importa Notifications');
 
 section('Migração');
 

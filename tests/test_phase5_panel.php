@@ -51,17 +51,18 @@ section('Arquivos');
 foreach ([
     'src/Helpers/DashboardMetrics.php',
     'src/Controllers/AdminController.php',
-    'views/admin/dashboard.php',
-    'views/admin/equipment.php',
+    'app/Modules/Dashboard/Views/dashboard.php',
+    'app/Modules/Equipment/Views/equipment.php',
 ] as $rel) {
     assertTrue(file_exists($root . '/' . $rel), "Existe: {$rel}");
 }
 
-$index = (string) file_get_contents($root . '/public/index.php');
+require_once $root . '/tests/support/project_files.php';
+$index = app_route_blob($root);
 assertTrue(str_contains($index, 'admin/equipment'), 'Rota admin/equipment');
 assertTrue(str_contains($index, 'admin/export'), 'Rota admin/export');
 
-$dash = (string) file_get_contents($root . '/views/admin/dashboard.php');
+$dash = (string) file_get_contents($root . '/app/Modules/Dashboard/Views/dashboard.php');
 assertTrue(str_contains($dash, 'distributor_id'), 'Dashboard filtra distribuidor');
 assertTrue(str_contains($dash, 'customer_org_id'), 'Dashboard filtra cliente final');
 assertTrue(str_contains($dash, 'assigned_to'), 'Dashboard filtra técnico');
@@ -73,7 +74,7 @@ $i18n = (string) file_get_contents($root . '/public/js/i18n.js');
 assertTrue(str_contains($i18n, 'admin.metric.stale'), 'i18n indicador stale');
 assertTrue(str_contains($i18n, 'admin.equipment'), 'i18n equipamento');
 
-$metricsHelper = (string) file_get_contents($root . '/src/Helpers/DashboardMetrics.php');
+$metricsHelper = (string) file_get_contents($root . '/app/Modules/Dashboard/Services/DashboardMetrics.php');
 assertTrue(str_contains($metricsHelper, 'Calculation criteria'), 'Critérios documentados no helper');
 
 section('Seed e filtros');
@@ -281,7 +282,7 @@ assertTrue(count($history['rmas']) >= 1, 'Histórico lista RMA');
 
 section('Permissões de exportação (código)');
 
-$adminCtrl = (string) file_get_contents($root . '/src/Controllers/AdminController.php');
+$adminCtrl = (string) file_get_contents($root . '/app/Modules/Tickets/Controllers/AdminController.php');
 assertTrue(str_contains($adminCtrl, "requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT])"), 'Export/equipment restritos a Prime');
 assertTrue(str_contains($adminCtrl, 'function export'), 'Método export existe');
 

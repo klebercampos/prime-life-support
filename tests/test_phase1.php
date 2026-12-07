@@ -56,9 +56,9 @@ $requiredPaths = [
     'src/Controllers',
     'src/Models',
     'src/Helpers',
-    'views/client',
-    'views/admin',
-    'views/rma',
+    'app/Modules/Portal/Views',
+    'app/Modules/Tickets/Views',
+    'app/Modules/Rma/Views',
     'tests',
     'storage',
 ];

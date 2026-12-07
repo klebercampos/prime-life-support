@@ -210,7 +210,7 @@ $attId = (int) $pdo->lastInsertId();
 assertTrue(!$auth->check(), 'Sem sessão de equipe');
 assertTrue(ticket_access_viewer(1) === null, 'Sem acesso de participante ao ticket 1');
 
-$fileCtrlSrc = (string) file_get_contents($root . '/src/Controllers/FileController.php');
+$fileCtrlSrc = (string) file_get_contents($root . '/app/Modules/Attachments/Controllers/FileController.php');
 assertTrue(str_contains($fileCtrlSrc, 'http_response_code(403)'), 'Download responde 403 sem permissão');
 assertTrue(str_contains($fileCtrlSrc, 'PURPOSE_FILE_DOWNLOAD'), 'Download não consome token de convite');
 
@@ -224,12 +224,14 @@ section('Public UI surface');
 
 $header = (string) file_get_contents($root . '/views/layout/header.php');
 $footer = (string) file_get_contents($root . '/views/layout/footer.php');
+require_once $root . '/tests/support/project_files.php';
 $index = (string) file_get_contents($root . '/public/index.php');
+$routes = app_route_blob($root);
 assertTrue(!str_contains($header, "data-i18n=\"nav.login\""), 'Login removido do menu público');
 assertTrue(str_contains($footer, 'footer.team_access'), 'Acesso da equipe no rodapé');
 assertTrue(!str_contains($index, 'Painel Prime Life'), 'Card do painel removido da home');
-assertTrue(str_contains($index, 'auth/forgot'), 'Rotas de recuperação registradas');
-assertTrue(str_contains($index, 'auth/password/change'), 'Rota de troca obrigatória registrada');
+assertTrue(str_contains($routes, 'auth/forgot'), 'Rotas de recuperação registradas');
+assertTrue(str_contains($routes, 'auth/password/change'), 'Rota de troca obrigatória registrada');
 
 $bootstrap = (string) file_get_contents($root . '/src/bootstrap.php');
 assertTrue(str_contains($bootstrap, 'session_cookie_secure'), 'Secure cookie configurável');

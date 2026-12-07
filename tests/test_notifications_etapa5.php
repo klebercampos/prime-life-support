@@ -50,17 +50,18 @@ section('Arquivos e rotas');
 foreach ([
     'migrations/migrate_notifications_etapa5.php',
     'src/Models/AppSetting.php',
-    'views/admin/notifications.php',
+    'app/Modules/Notifications/Views/notifications.php',
 ] as $rel) {
     assertTrue(file_exists($root . '/' . $rel), "Existe: {$rel}");
 }
 
-$index = (string) file_get_contents($root . '/public/index.php');
-assertTrue(str_contains($index, "case 'admin/notifications'"), 'Rota admin/notifications');
-assertTrue(str_contains($index, "case 'admin/notifications/settings'"), 'Rota settings');
-assertTrue(str_contains($index, "case 'admin/notifications/resend'"), 'Rota resend');
+require_once $root . '/tests/support/project_files.php';
+$index = app_route_blob($root);
+assertTrue(str_contains($index, "'admin/notifications'"), 'Rota admin/notifications');
+assertTrue(str_contains($index, "'admin/notifications/settings'"), 'Rota settings');
+assertTrue(str_contains($index, "'admin/notifications/resend'"), 'Rota resend');
 
-$header = (string) file_get_contents($root . '/views/layout/header.php');
+$header = app_ui_blob($root);
 assertTrue(str_contains($header, 'admin/notifications'), 'Nav Notificações');
 
 $i18n = (string) file_get_contents($root . '/public/js/i18n.js');
@@ -208,7 +209,7 @@ assertTrue(str_contains($html, 'Support'), 'HTML menciona Support');
 
 section('Templates mínimos presentes no código');
 
-$tpl = (string) file_get_contents($root . '/src/Helpers/NotificationTemplates.php');
+$tpl = (string) file_get_contents($root . '/app/Modules/Notifications/Services/NotificationTemplates.php');
 foreach ([
     'ticketOpenedConfirmation',
     'ticketOpenedInternal',

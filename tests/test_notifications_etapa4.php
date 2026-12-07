@@ -59,15 +59,21 @@ foreach ([
     assertTrue(file_exists($root . '/' . $rel), "Existe: {$rel}");
 }
 
-$adminSrc = (string) file_get_contents($root . '/src/Controllers/AdminController.php');
-assertTrue(str_contains($adminSrc, 'onStatusChanged'), 'Admin status usa notifier');
-assertTrue(str_contains($adminSrc, 'onNewMessage'), 'Admin reply usa notifier');
-assertTrue(str_contains($adminSrc, 'onResponsibilityTransferred'), 'Transferência notifica anterior');
+$adminSrc = (string) file_get_contents($root . '/app/Modules/Tickets/Controllers/AdminController.php');
+assertTrue(str_contains($adminSrc, "'ticket.status_changed'"), 'Admin status publica evento');
+assertTrue(str_contains($adminSrc, "'message.created'"), 'Admin reply publica evento');
+assertTrue(str_contains($adminSrc, "'ticket.assigned'"), 'Atribuição publica evento');
 assertTrue(!str_contains($adminSrc, 'function notifyByVisibility'), 'notifyByVisibility removido');
+assertTrue(!str_contains($adminSrc, 'TicketNotifier'), 'Admin não importa Notifications');
 
-$ticketSrc = (string) file_get_contents($root . '/src/Controllers/TicketController.php');
-assertTrue(str_contains($ticketSrc, 'onNewMessage'), 'Cliente message usa notifier');
-assertTrue(str_contains($ticketSrc, 'onAttachmentAdded'), 'Anexos usam notifier');
+$listener = (string) file_get_contents($root . '/app/Modules/Notifications/Listeners/DomainListener.php');
+assertTrue(str_contains($listener, 'onStatusChanged'), 'Notificações escutam mudança de status');
+assertTrue(str_contains($listener, 'onNewMessage'), 'Notificações escutam mensagem');
+assertTrue(str_contains($listener, 'onResponsibilityTransferred'), 'Transferência notifica o responsável anterior');
+
+$ticketSrc = (string) file_get_contents($root . '/app/Modules/Portal/Controllers/TicketController.php');
+assertTrue(str_contains($ticketSrc, "'message.created'"), 'Cliente message publica evento');
+assertTrue(str_contains($ticketSrc, "'attachment.added'"), 'Anexos publicam evento');
 
 section('Migração');
 

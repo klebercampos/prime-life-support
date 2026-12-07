@@ -48,24 +48,25 @@ section('Arquivos do painel');
 
 $required = [
     'src/Controllers/AdminController.php',
-    'views/admin/dashboard.php',
-    'views/admin/ticket_detail.php',
+    'app/Modules/Dashboard/Views/dashboard.php',
+    'app/Modules/Tickets/Views/ticket_detail.php',
 ];
 
 foreach ($required as $rel) {
     assertTrue(file_exists($root . '/' . $rel), "Existe: {$rel}");
 }
 
-$index = (string) file_get_contents($root . '/public/index.php');
+require_once $root . '/tests/support/project_files.php';
+$index = app_route_blob($root);
 assertTrue(str_contains($index, 'admin'), 'Router contém rotas admin');
 assertTrue(str_contains($index, 'AdminController'), 'Router usa AdminController');
 
-$dashboard = (string) file_get_contents($root . '/views/admin/dashboard.php');
+$dashboard = (string) file_get_contents($root . '/app/Modules/Dashboard/Views/dashboard.php');
 assertTrue(str_contains($dashboard, 'status.new_badge') || str_contains($dashboard, 'Novo'), 'Dashboard tem badge Novo');
 assertTrue(str_contains($dashboard, 'name="status"'), 'Dashboard tem filtro de status');
 assertTrue(str_contains($dashboard, 'name="q"'), 'Dashboard tem busca');
 
-$detail = (string) file_get_contents($root . '/views/admin/ticket_detail.php');
+$detail = (string) file_get_contents($root . '/app/Modules/Tickets/Views/ticket_detail.php');
 assertTrue(str_contains($detail, 'admin/status'), 'Detalhe permite alterar status');
 assertTrue(str_contains($detail, 'admin/reply'), 'Detalhe permite responder');
 assertTrue(str_contains($detail, 'is_internal'), 'Detalhe permite nota interna');

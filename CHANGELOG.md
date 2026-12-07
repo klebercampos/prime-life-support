@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Carregador de módulos (`App\Core\Kernel`, `Router`, `Container`, `EventDispatcher`, `FeatureFlags`, `Lang`, `ModuleLoader`, `Menu`). Cada capacidade em `app/Modules/<Nome>/` declara rotas, menu, eventos e feature flag no `module.php`. Contrato e como acrescentar um módulo em `docs/MODULOS.md`.
+- Eventos de domínio entre Tickets, Portal, RMA e Notifications: `ticket.created`, `ticket.status_changed`, `ticket.assigned`, `message.created`, `attachment.added`, `participant.invited`, `rma.issued`, `rma.status_changed`.
+- Services públicos para gravação entre módulos: `OrganizationsService`, `ParticipantsService`, `EquipmentService`.
+- Smoke dos fluxos atuais em `tests/smoke_flows.php` e contrato do carregador em `tests/test_core_modules.php` (inclui a prova do módulo Hello, removido ao final).
 - Endurecimento de segurança (seção 10): `App\Core\RateLimiter`, `App\Core\AuditLog`, `App\Core\SecurityHeaders`, recuperação de senha, troca obrigatória da senha padrão `Prime123`, migration `202612062100_security_hardening` (`rate_limits`, `audit_log`, `must_change_password`, migração de anexos legados).
 - Documentação operacional de segurança em `docs/SEGURANCA.md` (código vs. infraestrutura).
 - Teste automatizado `tests/test_security_hardening.php`.
@@ -18,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- O front controller passa a despachar pelo manifesto dos módulos. As URLs `/?route=` e o HTML das telas permanecem. O menu sai dos manifestos, com os mesmos rótulos e `data-i18n`. Classes antigas em `src/` seguem como `class_alias`. Nenhuma migration.
 - Sessão com cookie Secure só em HTTPS/`X-Forwarded-Proto` ou `SESSION_SECURE`; logout invalida a sessão (POST+CSRF); login com Argon2id/bcrypt+rehash, rate limit e erro genérico.
 - Upload rejeita `.php` e extensão dupla; anexos só em `storage/private` e download autenticado.
 - Menu público sem “Login”; “Acesso da equipe” no rodapé; headers CSP / X-Frame-Options / Referrer-Policy / nosniff.

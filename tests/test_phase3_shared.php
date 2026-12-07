@@ -69,7 +69,8 @@ assertTrue(str_contains($i18n, 'client.error.invite_invalid'), 'i18n convite inv
 assertTrue(str_contains($i18n, 'visibility.DISTRIBUTOR'), 'i18n visibilidade');
 assertTrue(str_contains($i18n, 'nav.distributor_portal'), 'i18n portal distribuidor');
 
-$index = (string) file_get_contents($root . '/public/index.php');
+require_once $root . '/tests/support/project_files.php';
+$index = app_route_blob($root);
 assertTrue(str_contains($index, 'admin/invite'), 'Router com rotas de convite');
 
 section('Migração / estrutura');

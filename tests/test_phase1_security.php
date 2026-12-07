@@ -54,14 +54,15 @@ foreach ([
     'src/Models/AccessToken.php',
     'src/Controllers/AuthController.php',
     'src/Controllers/FileController.php',
-    'views/auth/login.php',
-    'views/admin/users.php',
+    'app/Modules/Users/Views/login.php',
+    'app/Modules/Users/Views/users.php',
     'storage/private/attachments',
 ] as $rel) {
     assertTrue(file_exists($root . '/' . $rel), "Existe: {$rel}");
 }
 
-$index = (string) file_get_contents($root . '/public/index.php');
+require_once $root . '/tests/support/project_files.php';
+$index = app_route_blob($root);
 assertTrue(str_contains($index, 'auth/login'), 'Router tem auth/login');
 assertTrue(str_contains($index, 'file/download'), 'Router tem file/download');
 assertTrue(str_contains($index, 'admin/users'), 'Router tem admin/users');
@@ -159,17 +160,17 @@ assertTrue(!empty($_SESSION['ticket_access'][1]), 'Sessão de acesso ao ticket c
 
 section('Proteção de rotas (código)');
 
-$adminCtrl = (string) file_get_contents($root . '/src/Controllers/AdminController.php');
-$rmaCtrl = (string) file_get_contents($root . '/src/Controllers/RmaController.php');
+$adminCtrl = (string) file_get_contents($root . '/app/Modules/Tickets/Controllers/AdminController.php');
+$rmaCtrl = (string) file_get_contents($root . '/app/Modules/Rma/Controllers/RmaController.php');
 assertTrue(substr_count($adminCtrl, 'requireLogin') >= 3, 'AdminController exige login');
 assertTrue(substr_count($rmaCtrl, 'requireLogin') >= 3, 'RmaController exige login');
 
-$fileCtrl = (string) file_get_contents($root . '/src/Controllers/FileController.php');
+$fileCtrl = (string) file_get_contents($root . '/app/Modules/Attachments/Controllers/FileController.php');
 assertTrue(str_contains($fileCtrl, '403'), 'Download nega acesso indevido');
 assertTrue(str_contains($fileCtrl, 'ticket_access'), 'Download valida sessão/token');
 
-$track = (string) file_get_contents($root . '/views/client/track_ticket.php');
-$detail = (string) file_get_contents($root . '/views/admin/ticket_detail.php');
+$track = (string) file_get_contents($root . '/app/Modules/Portal/Views/track_ticket.php');
+$detail = (string) file_get_contents($root . '/app/Modules/Tickets/Views/ticket_detail.php');
 assertTrue(str_contains($track, 'file/download'), 'Track usa download autorizado');
 assertTrue(str_contains($detail, 'file/download'), 'Admin detail usa download autorizado');
 
@@ -179,7 +180,7 @@ $header = (string) file_get_contents($root . '/views/layout/header.php');
 assertTrue(str_contains($header, 'brand.css'), 'brand.css mantido');
 assertTrue(str_contains($header, 'Plus Jakarta Sans'), 'Tipografia mantida');
 assertTrue(file_exists($root . '/public/assets/css/brand.css'), 'Arquivo brand.css existe');
-$loginView = (string) file_get_contents($root . '/views/auth/login.php');
+$loginView = (string) file_get_contents($root . '/app/Modules/Users/Views/login.php');
 assertTrue(str_contains($loginView, 'btn btn-primary') || str_contains($loginView, 'hero'), 'Login reutiliza classes do tema');
 
 section('Resultado');

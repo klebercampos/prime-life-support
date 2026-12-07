@@ -52,13 +52,14 @@ foreach ([
     'src/Models/Rma.php',
     'src/Models/RmaItem.php',
     'src/Controllers/RmaController.php',
-    'views/rma/create_rma.php',
-    'views/rma/print_rma.php',
+    'app/Modules/Rma/Views/create_rma.php',
+    'app/Modules/Rma/Views/print_rma.php',
 ] as $rel) {
     assertTrue(file_exists($root . '/' . $rel), "Existe: {$rel}");
 }
 
-$index = (string) file_get_contents($root . '/public/index.php');
+require_once $root . '/tests/support/project_files.php';
+$index = app_route_blob($root);
 assertTrue(str_contains($index, 'rma/lifecycle'), 'Rota rma/lifecycle');
 assertTrue(str_contains($index, 'rma/revise'), 'Rota rma/revise');
 
@@ -66,13 +67,13 @@ $css = (string) file_get_contents($root . '/public/css/app.css');
 assertTrue(str_contains($css, '.site-header'), 'Print CSS mira .site-header (não header genérico)');
 assertTrue(!preg_match('/@media print\s*\{[^}]*^\s*header\s*,/m', $css), 'Print CSS não esconde header genérico do RMA');
 
-$create = (string) file_get_contents($root . '/views/rma/create_rma.php');
+$create = (string) file_get_contents($root . '/app/Modules/Rma/Views/create_rma.php');
 assertTrue(str_contains($create, 'company_organization_id'), 'Form tem Company Name selecionável');
 assertTrue(str_contains($create, 'item_quantity[]'), 'Form tem múltiplos itens');
 assertTrue(str_contains($create, 'special_comments'), 'Form separa special comments');
 assertTrue(str_contains($create, 'financial_comments'), 'Form separa financial comments');
 
-$print = (string) file_get_contents($root . '/views/rma/print_rma.php');
+$print = (string) file_get_contents($root . '/app/Modules/Rma/Views/print_rma.php');
 assertTrue(str_contains($print, 'rma-doc__header'), 'Print mantém cabeçalho do documento');
 assertTrue(str_contains($print, 'REV-01'), 'Print REV-01');
 assertTrue(str_contains($print, 'replacement_serial'), 'Print replacement serial');

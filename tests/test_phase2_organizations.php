@@ -66,8 +66,8 @@ foreach ([
     'src/Models/TicketParticipant.php',
     'src/Helpers/TicketOrganizationSync.php',
     'src/Controllers/OrganizationController.php',
-    'views/admin/organizations.php',
-    'views/admin/organization_detail.php',
+    'app/Modules/Organizations/Views/organizations.php',
+    'app/Modules/Organizations/Views/organization_detail.php',
 ] as $rel) {
     assertTrue(file_exists($root . '/' . $rel), "Existe: {$rel}");
 }
@@ -285,8 +285,10 @@ $custStill->execute([$custNikon]);
 assertTrue((int) $custStill->fetchColumn() === 1, 'customer_id/legacy customers preservados');
 
 section('Tema');
+require_once $root . '/tests/support/project_files.php';
 $header = (string) file_get_contents($root . '/views/layout/header.php');
-assertTrue(str_contains($header, 'brand.css') && str_contains($header, 'nav.organizations'), 'Nav organizações no tema atual');
+$ui = app_ui_blob($root);
+assertTrue(str_contains($header, 'brand.css') && str_contains($ui, 'nav.organizations'), 'Nav organizações no tema atual');
 
 section('Resultado');
 echo "Passed: {$passed}\nFailed: {$failed}\n";

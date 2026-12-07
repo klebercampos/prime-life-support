@@ -55,9 +55,9 @@ $required = [
     'src/Models/Ticket.php',
     'src/Helpers/Mailer.php',
     'src/Controllers/TicketController.php',
-    'views/client/create_ticket.php',
-    'views/client/track_ticket.php',
-    'views/client/ticket_receipt.php',
+    'app/Modules/Portal/Views/create_ticket.php',
+    'app/Modules/Portal/Views/track_ticket.php',
+    'app/Modules/Portal/Views/ticket_receipt.php',
     'public/uploads',
     'storage/mail_log',
 ];
@@ -66,7 +66,7 @@ foreach ($required as $rel) {
     assertTrue(file_exists($root . '/' . $rel), "Existe: {$rel}");
 }
 
-$createView = (string) file_get_contents($root . '/views/client/create_ticket.php');
+$createView = (string) file_get_contents($root . '/app/Modules/Portal/Views/create_ticket.php');
 assertTrue(str_contains($createView, 'purchase_origin'), 'Formulário tem origem da compra');
 assertTrue(str_contains($createView, 'attachments[]'), 'Formulário tem upload de anexos');
 assertTrue(str_contains($createView, 'purchase_origin'), 'Campo purchase_origin no formulário');

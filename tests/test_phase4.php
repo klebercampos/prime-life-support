@@ -50,20 +50,21 @@ section('Arquivos do módulo RMA');
 $required = [
     'src/Models/Rma.php',
     'src/Controllers/RmaController.php',
-    'views/rma/create_rma.php',
-    'views/rma/print_rma.php',
+    'app/Modules/Rma/Views/create_rma.php',
+    'app/Modules/Rma/Views/print_rma.php',
 ];
 
 foreach ($required as $rel) {
     assertTrue(file_exists($root . '/' . $rel), "Existe: {$rel}");
 }
 
-$index = (string) file_get_contents($root . '/public/index.php');
+require_once $root . '/tests/support/project_files.php';
+$index = app_route_blob($root);
 assertTrue(str_contains($index, 'RmaController'), 'Router usa RmaController');
 assertTrue(str_contains($index, 'rma/print'), 'Rota rma/print existe');
 assertTrue(!str_contains($index, 'FASE 4.'), 'Stub da Fase 4 removido do router');
 
-$printView = (string) file_get_contents($root . '/views/rma/print_rma.php');
+$printView = (string) file_get_contents($root . '/app/Modules/Rma/Views/print_rma.php');
 assertTrue(str_contains($printView, 'Prime Life Science Corp.'), 'Print tem marca Prime Life Science');
 assertTrue(str_contains($printView, 'www.primelifescience.com'), 'Print tem website');
 assertTrue(str_contains($printView, 'support@primelifescience.com'), 'Print tem e-mail de suporte');
@@ -75,7 +76,7 @@ assertTrue(str_contains($printView, 'window.print()'), 'Botão Imprimir / Salvar
 assertTrue(str_contains($printView, 'For Office Use Only') || str_contains($printView, 'rma.office_use'), 'Bloco For Office Use Only');
 assertTrue(str_contains($printView, 'rma.reason.'), 'Reason codes no layout');
 
-$createView = (string) file_get_contents($root . '/views/rma/create_rma.php');
+$createView = (string) file_get_contents($root . '/app/Modules/Rma/Views/create_rma.php');
 assertTrue(str_contains($createView, 'reason_code'), 'Formulário tem reason_code');
 assertTrue(str_contains($createView, 'action_required'), 'Formulário tem action_required');
 assertTrue(str_contains($createView, '5550 Glades Rd'), 'Formulário mostra endereço de retorno');
