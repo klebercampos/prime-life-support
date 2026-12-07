@@ -119,22 +119,27 @@ final class Rma
             $snapshot = json_encode($snapshot, JSON_UNESCAPED_UNICODE);
         }
 
+        $linkEquipment = $this->hasEquipmentColumn();
+        $equipmentColumn = $linkEquipment ? ', equipment_id' : '';
+        $equipmentValue = $linkEquipment
+            ? ', (SELECT equipment_id FROM tickets WHERE id = :ticket_id_for_equipment)'
+            : '';
         $stmt = $this->db->prepare(
             'INSERT INTO rma_records
             (rma_number, ticket_id, company_organization_id, snapshot_json, date_issued, processed_by, attention_to,
              quantity, po_number, reason_code, action_required, comments, special_comments, financial_comments,
              item_returned, date_received, credit_issued, credit_amount, credit_date_issued, credit_issued_by,
              transaction_number, status, version, parent_rma_id, revision_reason,
-             shipping_carrier, tracking_number, shipped_at, evaluated_at, evaluation_notes)
+             shipping_carrier, tracking_number, shipped_at, evaluated_at, evaluation_notes' . $equipmentColumn . ')
             VALUES
             (:rma_number, :ticket_id, :company_organization_id, :snapshot_json, :date_issued, :processed_by, :attention_to,
              :quantity, :po_number, :reason_code, :action_required, :comments, :special_comments, :financial_comments,
              :item_returned, :date_received, :credit_issued, :credit_amount, :credit_date_issued, :credit_issued_by,
              :transaction_number, :status, :version, :parent_rma_id, :revision_reason,
-             :shipping_carrier, :tracking_number, :shipped_at, :evaluated_at, :evaluation_notes)'
+             :shipping_carrier, :tracking_number, :shipped_at, :evaluated_at, :evaluation_notes' . $equipmentValue . ')'
         );
 
-        $stmt->execute([
+        $params = [
             'rma_number' => $data['rma_number'],
             'ticket_id' => $data['ticket_id'],
             'company_organization_id' => $data['company_organization_id'] ?? null,
@@ -165,7 +170,11 @@ final class Rma
             'shipped_at' => ($data['shipped_at'] ?? '') !== '' ? $data['shipped_at'] : null,
             'evaluated_at' => ($data['evaluated_at'] ?? '') !== '' ? $data['evaluated_at'] : null,
             'evaluation_notes' => ($data['evaluation_notes'] ?? '') !== '' ? $data['evaluation_notes'] : null,
-        ]);
+        ];
+        if ($linkEquipment) {
+            $params['ticket_id_for_equipment'] = $data['ticket_id'];
+        }
+        $stmt->execute($params);
 
         return (int) $this->db->lastInsertId();
     }
@@ -382,5 +391,16 @@ final class Rma
         }
 
         return $base;
+    }
+
+    private function hasEquipmentColumn(): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'rma_records\' AND COLUMN_NAME = \'equipment_id\''
+        );
+        $stmt->execute();
+
+        return (int) $stmt->fetchColumn() > 0;
     }
 }

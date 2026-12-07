@@ -34,11 +34,15 @@ final class Product
      */
     public function create(array $data): int
     {
+        $columns = 'customer_id, product_name, brand, model, item_number, serial_number, purchase_date, purchase_origin';
+        $values = ':customer_id, :product_name, :brand, :model, :item_number, :serial_number, :purchase_date, :purchase_origin';
+        if (!empty($data['equipment_id'])) {
+            $columns .= ', equipment_id';
+            $values .= ', :equipment_id';
+        }
+
         $stmt = $this->db->prepare(
-            'INSERT INTO products
-            (customer_id, product_name, brand, model, item_number, serial_number, purchase_date, purchase_origin)
-            VALUES
-            (:customer_id, :product_name, :brand, :model, :item_number, :serial_number, :purchase_date, :purchase_origin)'
+            'INSERT INTO products (' . $columns . ') VALUES (' . $values . ')'
         );
 
         $purchaseDate = $data['purchase_date'] ?? null;
@@ -46,7 +50,7 @@ final class Product
             $purchaseDate = null;
         }
 
-        $stmt->execute([
+        $params = [
             'customer_id' => $data['customer_id'],
             'product_name' => $data['product_name'],
             'brand' => $data['brand'],
@@ -55,7 +59,11 @@ final class Product
             'serial_number' => $data['serial_number'],
             'purchase_date' => $purchaseDate,
             'purchase_origin' => $data['purchase_origin'],
-        ]);
+        ];
+        if (!empty($data['equipment_id'])) {
+            $params['equipment_id'] = (int) $data['equipment_id'];
+        }
+        $stmt->execute($params);
 
         return (int) $this->db->lastInsertId();
     }

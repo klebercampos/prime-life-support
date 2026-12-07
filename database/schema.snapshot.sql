@@ -66,8 +66,11 @@ CREATE TABLE `products` (
   `serial_number` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `purchase_date` date DEFAULT NULL,
   `purchase_origin` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `equipment_id` int DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `customer_id` (`customer_id`),
+  KEY `idx_products_equipment` (`equipment_id`),
+  CONSTRAINT `fk_products_equipment` FOREIGN KEY (`equipment_id`) REFERENCES `equipment` (`id`) ON DELETE SET NULL,
   CONSTRAINT `products_ibfk_1` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -106,6 +109,11 @@ CREATE TABLE `tickets` (
   `closed_at` datetime DEFAULT NULL,
   `closed_by_user_id` int DEFAULT NULL,
   `closed_by_name` varchar(150) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `verified_at` datetime DEFAULT NULL,
+  `urgency` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `category` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `possible_duplicate_of` int DEFAULT NULL,
+  `merged_into_ticket_id` int DEFAULT NULL,
   `is_notified` tinyint(1) DEFAULT '0',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -115,14 +123,17 @@ CREATE TABLE `tickets` (
   `distributor_organization_id` int DEFAULT NULL,
   `sales_channel` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'unknown',
   `opened_by_channel` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'end_customer',
+  `equipment_id` int DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `protocol` (`protocol`),
   KEY `customer_id` (`customer_id`),
   KEY `product_id` (`product_id`),
   KEY `idx_tickets_assigned_user` (`assigned_to_user_id`),
   KEY `idx_tickets_closed_by` (`closed_by_user_id`),
+  KEY `idx_tickets_equipment` (`equipment_id`),
   CONSTRAINT `fk_tickets_assigned_user` FOREIGN KEY (`assigned_to_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_tickets_closed_by` FOREIGN KEY (`closed_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_tickets_equipment` FOREIGN KEY (`equipment_id`) REFERENCES `equipment` (`id`) ON DELETE SET NULL,
   CONSTRAINT `tickets_ibfk_1` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`),
   CONSTRAINT `tickets_ibfk_2` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -207,6 +218,10 @@ CREATE TABLE `ticket_participants` (
   `organization_id` int DEFAULT NULL,
   `contact_id` int DEFAULT NULL,
   `user_id` int DEFAULT NULL,
+  `email` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
+  `verified_at` datetime DEFAULT NULL,
   `participant_role` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `can_view` tinyint(1) NOT NULL DEFAULT '1',
   `can_message` tinyint(1) NOT NULL DEFAULT '1',
@@ -216,6 +231,7 @@ CREATE TABLE `ticket_participants` (
   KEY `fk_tp_org` (`organization_id`),
   KEY `fk_tp_contact` (`contact_id`),
   KEY `fk_tp_user` (`user_id`),
+  KEY `idx_tp_email` (`email`),
   CONSTRAINT `fk_tp_contact` FOREIGN KEY (`contact_id`) REFERENCES `contacts` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_tp_org` FOREIGN KEY (`organization_id`) REFERENCES `organizations` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_tp_ticket` FOREIGN KEY (`ticket_id`) REFERENCES `tickets` (`id`) ON DELETE CASCADE,
@@ -234,6 +250,7 @@ CREATE TABLE `access_tokens` (
   `expires_at` datetime NOT NULL,
   `revoked_at` datetime DEFAULT NULL,
   `used_at` datetime DEFAULT NULL,
+  `ip` varchar(45) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_access_tokens_hash` (`token_hash`),
@@ -279,9 +296,12 @@ CREATE TABLE `rma_records` (
   `evaluation_notes` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `equipment_id` int DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `rma_number` (`rma_number`),
   KEY `ticket_id` (`ticket_id`),
+  KEY `idx_rma_equipment` (`equipment_id`),
+  CONSTRAINT `fk_rma_equipment` FOREIGN KEY (`equipment_id`) REFERENCES `equipment` (`id`) ON DELETE SET NULL,
   CONSTRAINT `rma_records_ibfk_1` FOREIGN KEY (`ticket_id`) REFERENCES `tickets` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -379,6 +399,66 @@ CREATE TABLE `audit_log` (
   KEY `idx_audit_action_time` (`action`,`created_at`),
   KEY `idx_audit_entity` (`entity_type`,`entity_id`),
   KEY `idx_audit_actor` (`actor_user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `email_verifications` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `ticket_id` int DEFAULT NULL,
+  `participant_id` int DEFAULT NULL,
+  `token_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `code_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `attempts` int NOT NULL DEFAULT '0',
+  `expires_at` datetime NOT NULL,
+  `used_at` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_email_verifications_token` (`token_hash`),
+  KEY `idx_email_verifications_ticket` (`ticket_id`),
+  KEY `idx_email_verifications_participant` (`participant_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `equipment` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `serial_number` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `model` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `item_number` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `product_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `brand` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `purchase_date` date DEFAULT NULL,
+  `purchase_origin` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `organization_id` int DEFAULT NULL,
+  `public_code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `public_code_revoked_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_equipment_public_code` (`public_code`),
+  KEY `idx_equipment_serial` (`serial_number`),
+  KEY `idx_equipment_organization` (`organization_id`),
+  CONSTRAINT `fk_equipment_organization` FOREIGN KEY (`organization_id`) REFERENCES `organizations` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `equipment_import_conflicts` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `conflict_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `serial_number` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `product_id` int DEFAULT NULL,
+  `equipment_id` int DEFAULT NULL,
+  `detail` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_equipment_conflicts_type` (`conflict_type`),
+  KEY `idx_equipment_conflicts_serial` (`serial_number`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `participant_sessions` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `session_hash` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `revoked_at` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_participant_sessions_hash` (`session_hash`),
+  KEY `idx_participant_sessions_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `rate_limits` (

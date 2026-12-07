@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Módulo Equipment: o equipamento vira entidade própria, com código público aleatório, QR local e histórico só da equipe. Migration `202612070200_equipment_entity` copia produtos e chamados existentes sem apagar colunas, liga tickets e RMAs e registra séries repetidas ou ausentes em `equipment_import_conflicts`.
+- Rota pública `/abrir?e=` (também `/?route=abrir`) entrega só nome, marca, modelo, item e série ao formulário mínimo, com limite por IP. Código revogado ou regenerado deixa de resolver na hora. A flag `feature.qr_prefill` nasce ligada fora de produção.
+- Etiquetas em PDF (QR gerado no PHP, sem serviço externo), busca parcial de série e vínculo manual com organização. Ao abrir chamado do mesmo equipamento, `possible_duplicate_of` aponta o chamado aberto mais antigo; o visitante só vê que existe chamado em aberto.
+- Teste `tests/test_equipment.php`.
+
 - Módulo Access: chamado público nasce `unverified` e só entra na fila depois da confirmação do e-mail (link ou código de 6 dígitos). Link mágico de uso único, participantes por e-mail e sessão isolada da equipe. Sem conta nem senha para cliente externo.
 - Tabelas `email_verifications` e `participant_sessions`; colunas de participante (`email`, `name`, `status`, `verified_at`) e de chamado (`verified_at`, `urgency`, `category`, `possible_duplicate_of`, `merged_into_ticket_id`); `access_tokens.ip`. Migration `202612070100_access_without_account`.
 - `scripts/purge_unverified.php` remove chamados `unverified` além de `access.purge_hours` (padrão 48), com anexos, e registra só contagens. Cron em `docs/SEGURANCA.md`.

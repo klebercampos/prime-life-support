@@ -87,14 +87,9 @@ final class Ticket
         $parsed = TicketStatus::interpret($incoming);
         $status = TicketStatus::legacyFromCode($parsed['code'], $parsed['close_reason']);
 
-        $stmt = $this->db->prepare(
-            'INSERT INTO tickets
-            (protocol, customer_id, product_id, issue_description, status, status_code, close_reason, assigned_to, is_notified, opened_by_channel)
-            VALUES
-            (:protocol, :customer_id, :product_id, :issue_description, :status, :status_code, :close_reason, :assigned_to, :is_notified, :opened_by_channel)'
-        );
-
-        $stmt->execute([
+        $columns = 'protocol, customer_id, product_id, issue_description, status, status_code, close_reason, assigned_to, is_notified, opened_by_channel';
+        $values = ':protocol, :customer_id, :product_id, :issue_description, :status, :status_code, :close_reason, :assigned_to, :is_notified, :opened_by_channel';
+        $params = [
             'protocol' => $data['protocol'],
             'customer_id' => $data['customer_id'],
             'product_id' => $data['product_id'],
@@ -105,7 +100,17 @@ final class Ticket
             'assigned_to' => $data['assigned_to'] ?? null,
             'is_notified' => !empty($data['is_notified']) ? 1 : 0,
             'opened_by_channel' => $channel,
-        ]);
+        ];
+        if (!empty($data['equipment_id'])) {
+            $columns .= ', equipment_id';
+            $values .= ', :equipment_id';
+            $params['equipment_id'] = (int) $data['equipment_id'];
+        }
+
+        $stmt = $this->db->prepare(
+            'INSERT INTO tickets (' . $columns . ') VALUES (' . $values . ')'
+        );
+        $stmt->execute($params);
 
         return (int) $this->db->lastInsertId();
     }

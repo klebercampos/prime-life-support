@@ -137,7 +137,7 @@ try {
 
     $pretend = new Migrator($pdo, $root);
     $preview = $pretend->up(true);
-    assertTrue(count($preview) === 5, 'Pretend lista as 5 migrations');
+    assertTrue(count($preview) === 7, 'Pretend lista as 7 migrations');
     assertTrue($preview[0]['action'] === 'pretend', 'Pretend executaria a baseline em banco vazio');
     assertTrue(!tableExists($pdo, 'customers'), 'Pretend não cria tabelas');
     assertTrue(!tableExists($pdo, 'schema_migrations'), 'Pretend não cria schema_migrations');
@@ -149,7 +149,7 @@ try {
 
     $migrator = new Migrator($pdo, $root);
     $applied = $migrator->up();
-    assertTrue(count($applied) === 5, 'up em banco novo aplica 5 migrations');
+    assertTrue(count($applied) === 7, 'up em banco novo aplica 7 migrations');
     assertTrue($applied[0]['action'] === 'executed' && $applied[0]['batch'] === 1, 'Baseline executada no lote 1');
     assertTrue(
         $applied[1]['batch'] === 2 && $applied[2]['batch'] === 2 && $applied[3]['batch'] === 2 && $applied[4]['batch'] === 2,
@@ -170,7 +170,7 @@ try {
 
     $again = $migrator->up();
     assertTrue($again === [], 'Segundo up é idempotente');
-    assertTrue((int) scalar($pdo, 'SELECT COUNT(*) FROM schema_migrations') === 5, 'Idempotência não duplica schema_migrations');
+    assertTrue((int) scalar($pdo, 'SELECT COUNT(*) FROM schema_migrations') === 7, 'Idempotência não duplica schema_migrations');
 
     $pdo->exec(
         "INSERT INTO customers (company_name, contact_person, email, phone, address, city, state, zip_code)
@@ -238,7 +238,7 @@ try {
     assertTrue(scalar($pdo, "SELECT company_name FROM customers WHERE id = {$customerId}") === 'Baseline Co', 'Dados da baseline seguem após o segundo down');
 
     $reapplied = $migrator->up();
-    assertTrue(count($reapplied) === 4 && $reapplied[0]['batch'] === 2, 'Novo up reaplica só o lote posterior à baseline');
+    assertTrue(count($reapplied) === 6 && $reapplied[0]['batch'] === 2, 'Novo up reaplica só o lote posterior à baseline');
     assertTrue(dataType($pdo, 'tickets', 'status') === 'varchar', 'Reaplicar volta o status para VARCHAR');
     assertTrue(scalar($pdo, "SELECT status FROM tickets WHERE protocol = 'MIG-KEEP-1'") === 'Em Análise', 'Reaplicar não perde o status');
     assertTrue(Settings::get('module.rma.enabled', '0') === '0', 'A flag removida no down não volta sozinha');

@@ -85,4 +85,24 @@ final class OrganizationsService
     {
         return (new Contact($this->db))->findById($id);
     }
+
+    /**
+     * Active organizations for a manual equipment link. Name and type only.
+     *
+     * @return list<array{id: int, name: string, type: string}>
+     */
+    public function listForStaff(): array
+    {
+        $rows = (new Organization($this->db))->list(null, true);
+        $out = [];
+        foreach ($rows as $row) {
+            $out[] = [
+                'id' => (int) $row['id'],
+                'name' => (string) $row['name'],
+                'type' => (string) $row['type'],
+            ];
+        }
+
+        return $out;
+    }
 }

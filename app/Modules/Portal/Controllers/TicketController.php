@@ -16,7 +16,13 @@ use App\Modules\Access\Services\ParticipantGate;
 use App\Modules\Access\Services\StaffOpening;
 use App\Modules\Access\Services\TokenExchange;
 use App\Modules\Access\Services\VerificationService;
+use App\Modules\Equipment\Services\EquipmentDuplicates;
+use App\Modules\Equipment\Services\EquipmentPublic;
+use App\Modules\Equipment\Services\EquipmentRegistry;
 use App\Modules\Equipment\Services\EquipmentService;
+use App\Modules\Equipment\Services\PublicCode;
+use App\Modules\Equipment\Services\QrPrefill;
+use App\Modules\Tickets\Services\TicketEquipmentQuery;
 use App\Modules\Tickets\Services\TicketStatus;
 use App\Models\Ticket;
 use App\Models\TicketEvent;
@@ -60,11 +66,25 @@ final class TicketController
     {
         if (!csrf_verify($_POST['_csrf'] ?? null)) {
             flash_set('errors', ['client.error.csrf' => true]);
-            redirect('/?route=ticket/create');
+            $this->ticketFormRedirect();
         }
 
         $data = $this->normalizeTicketInput($_POST);
-        $errors = $this->validateTicketInput($data);
+        $equipmentCode = trim((string) ($_POST['equipment_code'] ?? ''));
+        $trustedLookup = null;
+        if ($equipmentCode !== '' && PublicCode::isWellFormed($equipmentCode) && (new QrPrefill($this->config))->enabled()) {
+            $lookup = (new EquipmentPublic($this->db))->lookup($equipmentCode);
+            if ($lookup['ok'] === true) {
+                $trustedLookup = $lookup;
+                foreach (['product_name', 'brand', 'model', 'item_number', 'serial_number'] as $field) {
+                    if ($data[$field] === '' && ($lookup[$field] ?? '') !== '') {
+                        $data[$field] = (string) $lookup[$field];
+                    }
+                }
+            }
+        }
+        $serialOptional = $trustedLookup !== null && $data['serial_number'] === '';
+        $errors = $this->validateTicketInput($data, $serialOptional);
 
         $files = $this->normalizeUploadedFiles($_FILES['attachments'] ?? null);
         if ($files !== []) {
@@ -75,7 +95,7 @@ final class TicketController
         if ($errors !== []) {
             flash_set('errors', $errors);
             flash_set('old', $data);
-            redirect('/?route=ticket/create');
+            $this->ticketFormRedirect();
         }
 
         $customerModel = new Customer($this->db);
@@ -92,6 +112,25 @@ final class TicketController
 
         try {
             $this->db->beginTransaction();
+
+            $resolved = (new EquipmentRegistry($this->db))->forNewTicket($equipmentCode, $data);
+            if ($resolved['fields'] !== null) {
+                foreach (['product_name', 'brand', 'model', 'item_number', 'serial_number', 'purchase_date', 'purchase_origin'] as $field) {
+                    $value = trim((string) ($resolved['fields'][$field] ?? ''));
+                    if ($value !== '') {
+                        $data[$field] = $value;
+                    }
+                }
+            }
+            if ($equipmentCode !== '' && $resolved['id'] > 0) {
+                $open = (new EquipmentDuplicates($this->db))->hasOpenTicket($resolved['id']);
+                if ($open['exists'] && (string) ($_POST['confirm_duplicate'] ?? '') !== '1') {
+                    $this->db->rollBack();
+                    flash_set('errors', ['equipment.error.confirm_duplicate' => true]);
+                    flash_set('old', $data);
+                    $this->ticketFormRedirect();
+                }
+            }
 
             $customerId = $customerModel->create([
                 'company_name' => $data['company_name'],
@@ -115,6 +154,7 @@ final class TicketController
                 'serial_number' => $data['serial_number'],
                 'purchase_date' => $data['purchase_date'],
                 'purchase_origin' => $data['purchase_origin'],
+                'equipment_id' => $resolved['id'],
             ]);
 
             $protocol = $ticketModel->generateProtocol();
@@ -126,7 +166,9 @@ final class TicketController
                 'status' => $isStaff ? TicketStatus::OPEN : TicketStatus::UNVERIFIED,
                 'is_notified' => false,
                 'opened_by_channel' => $data['opened_by_channel'],
+                'equipment_id' => $resolved['id'],
             ]);
+            (new TicketEquipmentQuery($this->db))->markDuplicate($ticketId, $resolved['id']);
 
             $ticketModel->addMessage(
                 $ticketId,
@@ -164,7 +206,7 @@ final class TicketController
             }
             flash_set('errors', ['client.error.save' => true]);
             flash_set('old', $data);
-            redirect('/?route=ticket/create');
+            $this->ticketFormRedirect();
         }
 
         $ticket = $ticketModel->findById($ticketId) ?? [
@@ -431,11 +473,20 @@ final class TicketController
         return $data;
     }
 
+    private function ticketFormRedirect(): never
+    {
+        $code = trim((string) ($_POST['equipment_code'] ?? ''));
+        if (PublicCode::isWellFormed($code)) {
+            redirect('/?route=abrir&e=' . rawurlencode($code));
+        }
+        redirect('/?route=ticket/create');
+    }
+
     /**
      * @param array<string, string> $data
      * @return array<string, bool>
      */
-    private function validateTicketInput(array $data): array
+    private function validateTicketInput(array $data, bool $serialOptional = false): array
     {
         $errors = [];
         $required = [
@@ -443,6 +494,12 @@ final class TicketController
             'city', 'state', 'zip_code', 'product_name', 'brand', 'model',
             'serial_number', 'purchase_origin', 'issue_description',
         ];
+        if ($serialOptional) {
+            $required = array_values(array_filter(
+                $required,
+                static fn (string $field): bool => $field !== 'serial_number'
+            ));
+        }
 
         foreach ($required as $field) {
             if ($data[$field] === '') {
