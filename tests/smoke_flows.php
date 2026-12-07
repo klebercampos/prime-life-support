@@ -173,19 +173,22 @@ $rejected = smoke_request($sessionPath, $publicSession, 'POST', 'ticket/store', 
 ]);
 assertTrue(location_has($rejected['location'], 'ticket/create'), 'POST sem CSRF volta para o formulário');
 
+if (preg_match('/name="portal_token" value="([^"]+)"/', $create['body'], $tokenMatch) !== 1) {
+    $tokenMatch = [1 => ''];
+}
+$pdo->prepare('DELETE FROM rate_limits WHERE rate_key LIKE :key')->execute(['key' => 'portal:%']);
 $stored = smoke_request($sessionPath, $publicSession, 'POST', 'ticket/store', [], [
     '_csrf' => $csrf,
+    'portal_token' => $tokenMatch[1],
+    'privacy_ok' => '1',
     'opened_by_channel' => 'end_customer',
     'company_name' => $company,
-    'account_number' => '',
     'contact_person' => 'Smoke Contact',
     'email' => $email,
-    'phone' => '+1 555 0100',
-    'address' => '1 Test Street',
-    'city' => 'Boca Raton',
-    'state' => 'FL',
-    'zip_code' => '33431',
-    'fax' => '',
+    'phone_country' => '+1',
+    'phone_national' => '5550100',
+    'category' => 'operation',
+    'urgency' => 'normal',
     'product_name' => 'Microscopio Smoke',
     'brand' => 'Prime',
     'model' => 'SM-1',
@@ -194,6 +197,8 @@ $stored = smoke_request($sessionPath, $publicSession, 'POST', 'ticket/store', []
     'purchase_date' => '',
     'purchase_origin' => 'Outros',
     'issue_description' => $issue,
+], [
+    'portal_form_at' => time() - 60,
 ]);
 assertTrue(location_has($stored['location'], 'access/verify'), 'Abertura pública pede confirmação de e-mail');
 assertTrue(!location_has($stored['location'], 'protocol='), 'Abertura pública não devolve o protocolo na URL');
@@ -278,20 +283,24 @@ assertTrue(location_has($hidden['location'], 'route=admin'), 'Detalhe de chamado
 
 $staffCreate = smoke_request($sessionPath, $staffSession, 'GET', 'ticket/create', [], [], $staff);
 $staffCsrf = csrf_from($staffCreate['body']);
+$staffToken = '';
+if (preg_match('/name="portal_token" value="([^"]+)"/', $staffCreate['body'], $staffTokenMatch) === 1) {
+    $staffToken = $staffTokenMatch[1];
+}
 $staffEmail = "smoke.staff.{$unique}@example.test";
+$staff['portal_form_at'] = time() - 60;
 $staffStored = smoke_request($sessionPath, $staffSession, 'POST', 'ticket/store', [], [
     '_csrf' => $staffCsrf,
+    'portal_token' => $staffToken,
+    'privacy_ok' => '1',
     'opened_by_channel' => 'prime',
     'company_name' => $company . ' Staff',
-    'account_number' => '',
     'contact_person' => 'Smoke Staff Contact',
     'email' => $staffEmail,
-    'phone' => '+1 555 0101',
-    'address' => '2 Test Street',
-    'city' => 'Boca Raton',
-    'state' => 'FL',
-    'zip_code' => '33431',
-    'fax' => '',
+    'phone_country' => '+1',
+    'phone_national' => '5550101',
+    'category' => 'operation',
+    'urgency' => 'normal',
     'product_name' => 'Microscopio Smoke Staff',
     'brand' => 'Prime',
     'model' => 'SM-2',

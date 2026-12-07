@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Portal público em três passos (contato, equipamento, problema): abertura sem endereço, fax ou conta, pré-preenchimento por QR editável, aviso de duplicidade sem dados do chamado, confirmação de e-mail e acompanhamento só por link. O chamado continua `unverified` até a confirmação.
+- Teste `tests/test_portal.php`.
+
 - Módulo Equipment: o equipamento vira entidade própria, com código público aleatório, QR local e histórico só da equipe. Migration `202612070200_equipment_entity` copia produtos e chamados existentes sem apagar colunas, liga tickets e RMAs e registra séries repetidas ou ausentes em `equipment_import_conflicts`.
 - Rota pública `/abrir?e=` (também `/?route=abrir`) entrega só nome, marca, modelo, item e série ao formulário mínimo, com limite por IP. Código revogado ou regenerado deixa de resolver na hora. A flag `feature.qr_prefill` nasce ligada fora de produção.
 - Etiquetas em PDF (QR gerado no PHP, sem serviço externo), busca parcial de série e vínculo manual com organização. Ao abrir chamado do mesmo equipamento, `possible_duplicate_of` aponta o chamado aberto mais antigo; o visitante só vê que existe chamado em aberto.

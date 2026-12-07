@@ -13,7 +13,7 @@
     'pt-BR': {
       // Brand & nav
       'brand.name': 'Prime Life Science Corp.',
-      'brand.support': 'Suporte & RMA',
+      'brand.support': 'Suporte técnico',
       'nav.home': 'Início',
       'nav.new_ticket': 'Abrir Chamado',
       'nav.track_ticket': 'Acompanhar Chamado',
@@ -164,7 +164,7 @@
       'common.yes': 'Sim',
       'common.no': 'Não',
       'common.not_found': 'Página não encontrada.',
-      'home.intro': 'Portal oficial de suporte ao cliente, acompanhamento de chamados e emissão de RMA.',
+      'home.intro': 'Portal oficial de suporte ao cliente e acompanhamento de chamados.',
 
       // Status
       'status.Aberto': 'Aberto',
@@ -179,7 +179,7 @@
       'client.create_title': 'Abrir Chamado de Suporte',
       'client.create_subtitle': 'Preencha seus dados, do equipamento e descreva o problema.',
       'client.track_title': 'Acompanhar Chamado',
-      'client.track_subtitle': 'Informe o protocolo e o e-mail para consultar o status.',
+      'client.track_subtitle': 'Informe o e-mail. Se ele estiver cadastrado, enviamos um link de acesso.',
       'client.section.customer': 'Dados do Cliente',
       'client.section.product': 'Dados do Equipamento',
       'client.section.issue': 'Descrição do Problema',
@@ -425,7 +425,7 @@
 
     'en-US': {
       'brand.name': 'Prime Life Science Corp.',
-      'brand.support': 'Support & RMA',
+      'brand.support': 'Technical support',
       'nav.home': 'Home',
       'nav.new_ticket': 'Open Ticket',
       'nav.track_ticket': 'Track Ticket',
@@ -575,7 +575,7 @@
       'common.yes': 'Yes',
       'common.no': 'No',
       'common.not_found': 'Page not found.',
-      'home.intro': 'Official customer support portal for ticket tracking and RMA issuance.',
+      'home.intro': 'Official customer support portal for opening and following tickets.',
 
       'status.Aberto': 'Open',
       'status.Em Análise': 'Under Review',
@@ -588,7 +588,7 @@
       'client.create_title': 'Open Support Ticket',
       'client.create_subtitle': 'Fill in your details, equipment info and describe the issue.',
       'client.track_title': 'Track Ticket',
-      'client.track_subtitle': 'Enter your protocol and email to check the status.',
+      'client.track_subtitle': 'Enter the email. If it is on a ticket, we send an access link.',
       'client.section.customer': 'Customer Information',
       'client.section.product': 'Equipment Information',
       'client.section.issue': 'Issue Description',

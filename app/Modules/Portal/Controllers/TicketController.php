@@ -4,24 +4,23 @@ declare(strict_types=1);
 
 namespace App\Modules\Portal\Controllers;
 
+use App\Core\RateLimiter;
 use App\Helpers\Auth;
 use App\Helpers\FileStorage;
 use App\Helpers\TicketOrganizationSync;
 use App\Helpers\Visibility;
 use App\Models\Customer;
-use App\Models\Organization;
-use App\Modules\Access\Services\MagicLinkService;
-use App\Modules\Access\Services\ParticipantAccess;
-use App\Modules\Access\Services\ParticipantGate;
 use App\Modules\Access\Services\StaffOpening;
-use App\Modules\Access\Services\TokenExchange;
 use App\Modules\Access\Services\VerificationService;
+use App\Modules\Equipment\Repositories\EquipmentRepository;
 use App\Modules\Equipment\Services\EquipmentDuplicates;
 use App\Modules\Equipment\Services\EquipmentPublic;
 use App\Modules\Equipment\Services\EquipmentRegistry;
 use App\Modules\Equipment\Services\EquipmentService;
 use App\Modules\Equipment\Services\PublicCode;
 use App\Modules\Equipment\Services\QrPrefill;
+use App\Modules\Portal\Services\PortalForm;
+use App\Modules\Portal\Services\PortalGuard;
 use App\Modules\Tickets\Services\TicketEquipmentQuery;
 use App\Modules\Tickets\Services\TicketStatus;
 use App\Models\Ticket;
@@ -49,23 +48,75 @@ final class TicketController
 
     public function create(): void
     {
-        $pageTitle = 'Abrir Chamado | ' . ($this->config['app']['name'] ?? 'Prime Life Science');
+        $armed = (new PortalGuard($this->db))->arm();
+        $code = trim((string) ($_GET['e'] ?? ''));
+        $prefill = null;
+        $qrNotice = '';
+        if ($code !== '' && PublicCode::isWellFormed($code) && (new QrPrefill($this->config))->enabled()) {
+            $lookup = (new EquipmentPublic($this->db))->lookup($code);
+            if (($lookup['ok'] ?? false) === true) {
+                $prefill = $lookup;
+                $prefill['equipment_code'] = $code;
+            } else {
+                $qrNotice = 'portal.qr.missing';
+            }
+        }
+
+        $pageTitle = __('nav.new_ticket') . ' | ' . ($this->config['app']['name'] ?? 'Prime Life Science');
         $currentPath = 'ticket/create';
         $config = $this->config;
         $errors = flash_get('errors', []);
         $old = flash_get('old', []);
+        if (!is_array($errors)) {
+            $errors = [];
+        }
+        if (!is_array($old)) {
+            $old = [];
+        }
         $origins = EquipmentService::PURCHASE_ORIGINS;
-        $distributors = (new Organization($this->db))->list(Organization::TYPE_DISTRIBUTOR, true);
+        $token = $armed['token'];
+        $focus = (string) flash_get('portal_focus', '');
+        $openStep = $this->openStep($focus);
+        $askDuplicate = isset($errors['portal.duplicate.question']);
 
         require dirname(__DIR__, 4) . '/views/layout/header.php';
         require dirname(__DIR__) . '/Views/create_ticket.php';
         require dirname(__DIR__, 4) . '/views/layout/footer.php';
     }
 
+    public function duplicate(): void
+    {
+        header('Content-Type: application/json; charset=UTF-8');
+        $exists = false;
+        if (csrf_verify($_POST['_csrf'] ?? null)) {
+            $key = 'portal:duplicate:' . hash('sha256', client_ip());
+            $hit = (new RateLimiter($this->db))->hit($key, 60, 3600);
+            if (!$hit['limited']) {
+                $exists = $this->equipmentHasOpenTicket(
+                    trim((string) ($_POST['equipment_code'] ?? '')),
+                    trim((string) ($_POST['serial_number'] ?? ''))
+                );
+            }
+        }
+        echo json_encode(['exists' => $exists]);
+        exit;
+    }
+
     public function store(): void
     {
         if (!csrf_verify($_POST['_csrf'] ?? null)) {
             flash_set('errors', ['client.error.csrf' => true]);
+            $this->ticketFormRedirect();
+        }
+
+        $guard = new PortalGuard($this->db);
+        $spam = $guard->inspect($_POST);
+        if ($spam === 'replay' || $spam === 'honeypot') {
+            $this->toVerify(trim((string) ($_POST['email'] ?? '')));
+        }
+        if ($spam !== null) {
+            flash_set('errors', [$spam => true]);
+            flash_set('old', $this->normalizeTicketInput($_POST));
             $this->ticketFormRedirect();
         }
 
@@ -95,8 +146,11 @@ final class TicketController
         if ($errors !== []) {
             flash_set('errors', $errors);
             flash_set('old', $data);
+            flash_set('portal_focus', $this->firstInvalidField($data, $errors));
             $this->ticketFormRedirect();
         }
+
+        $guard->consume((string) ($_POST['portal_token'] ?? ''));
 
         $customerModel = new Customer($this->db);
         $equipment = new EquipmentService($this->db);
@@ -109,40 +163,36 @@ final class TicketController
         $staffUser = $auth->user();
         $isStaff = is_array($staffUser)
             && in_array((string) ($staffUser['role'] ?? ''), [Auth::ROLE_ADMIN, Auth::ROLE_AGENT], true);
+        if (!$isStaff && $data['opened_by_channel'] === 'prime') {
+            $data['opened_by_channel'] = 'end_customer';
+        }
 
         try {
             $this->db->beginTransaction();
 
             $resolved = (new EquipmentRegistry($this->db))->forNewTicket($equipmentCode, $data);
-            if ($resolved['fields'] !== null) {
-                foreach (['product_name', 'brand', 'model', 'item_number', 'serial_number', 'purchase_date', 'purchase_origin'] as $field) {
-                    $value = trim((string) ($resolved['fields'][$field] ?? ''));
-                    if ($value !== '') {
-                        $data[$field] = $value;
-                    }
-                }
-            }
             if ($equipmentCode !== '' && $resolved['id'] > 0) {
                 $open = (new EquipmentDuplicates($this->db))->hasOpenTicket($resolved['id']);
                 if ($open['exists'] && (string) ($_POST['confirm_duplicate'] ?? '') !== '1') {
                     $this->db->rollBack();
-                    flash_set('errors', ['equipment.error.confirm_duplicate' => true]);
+                    flash_set('errors', ['portal.duplicate.question' => true]);
                     flash_set('old', $data);
+                    flash_set('portal_focus', 'serial_number');
                     $this->ticketFormRedirect();
                 }
             }
 
             $customerId = $customerModel->create([
                 'company_name' => $data['company_name'],
-                'account_number' => $data['account_number'],
+                'account_number' => '',
                 'contact_person' => $data['contact_person'],
                 'email' => $data['email'],
                 'phone' => $data['phone'],
-                'address' => $data['address'],
-                'city' => $data['city'],
-                'state' => $data['state'],
-                'zip_code' => $data['zip_code'],
-                'fax' => $data['fax'],
+                'address' => '',
+                'city' => '',
+                'state' => '',
+                'zip_code' => '',
+                'fax' => '',
             ]);
 
             $productId = $equipment->create([
@@ -169,6 +219,7 @@ final class TicketController
                 'equipment_id' => $resolved['id'],
             ]);
             (new TicketEquipmentQuery($this->db))->markDuplicate($ticketId, $resolved['id']);
+            $this->rememberTriage($ticketId, $data['category'], $data['urgency']);
 
             $ticketModel->addMessage(
                 $ticketId,
@@ -263,8 +314,7 @@ final class TicketController
             $colleagues,
             $locale
         );
-        flash_set('access_notice', 'access.verify.sent');
-        redirect('/?route=access/verify');
+        $this->toVerify($data['email']);
     }
 
     public function receipt(): void
@@ -455,22 +505,142 @@ final class TicketController
     private function normalizeTicketInput(array $post): array
     {
         $fields = [
-            'company_name', 'account_number', 'contact_person', 'email', 'phone',
-            'address', 'city', 'state', 'zip_code', 'fax',
+            'company_name', 'contact_person', 'email', 'phone', 'phone_country', 'phone_national',
             'product_name', 'brand', 'model', 'item_number', 'serial_number',
             'purchase_date', 'purchase_origin', 'issue_description', 'opened_by_channel',
+            'category', 'urgency', 'also_notify', 'equipment_code',
         ];
 
         $data = [];
         foreach ($fields as $field) {
             $data[$field] = trim((string) ($post[$field] ?? ''));
         }
+        foreach (['account_number', 'address', 'city', 'state', 'zip_code', 'fax'] as $blank) {
+            $data[$blank] = '';
+        }
         $data['email'] = strtolower($data['email']);
-        if (!in_array($data['opened_by_channel'], ['end_customer', 'distributor', 'prime'], true)) {
+        $data['privacy_ok'] = (string) ($post['privacy_ok'] ?? '') === '1' ? '1' : '';
+        $data['confirm_duplicate'] = (string) ($post['confirm_duplicate'] ?? '') === '1' ? '1' : '';
+        if (!in_array($data['opened_by_channel'], array_merge(PortalForm::CHANNELS, ['prime']), true)) {
             $data['opened_by_channel'] = 'end_customer';
+        }
+        if ($data['phone_national'] !== '' && in_array($data['phone_country'], PortalForm::COUNTRIES, true)) {
+            $digits = preg_replace('/\D+/', '', $data['phone_national']) ?? '';
+            $data['phone'] = $digits === '' ? '' : $data['phone_country'] . ' ' . $digits;
         }
 
         return $data;
+    }
+
+    private function toVerify(string $email): never
+    {
+        $_SESSION['portal_verify_email'] = strtolower(trim($email));
+        flash_set('portal_notice', 'portal.verify.sent');
+        redirect('/?route=access/verify');
+    }
+
+    private function openStep(string $focus): int
+    {
+        if (in_array($focus, ['category', 'urgency', 'issue_description', 'privacy_ok', 'also_notify'], true)) {
+            return 3;
+        }
+        if (in_array($focus, ['product_name', 'brand', 'model', 'item_number', 'serial_number', 'purchase_date', 'purchase_origin'], true)) {
+            return 2;
+        }
+
+        return 1;
+    }
+
+    /**
+     * @param array<string, string> $data
+     * @param array<string, bool> $errors
+     */
+    private function firstInvalidField(array $data, array $errors): string
+    {
+        $order = [
+            'portal.error.channel' => 'opened_by_channel',
+            'portal.error.required' => '',
+            'portal.error.email' => 'email',
+            'portal.error.phone' => 'phone_national',
+            'portal.error.category' => 'category',
+            'portal.error.urgency' => 'urgency',
+            'portal.error.issue' => 'issue_description',
+            'portal.error.origin' => 'purchase_origin',
+            'portal.error.consent' => 'privacy_ok',
+            'portal.error.colleague' => 'also_notify',
+            'portal.error.colleagues_max' => 'also_notify',
+        ];
+        foreach ($order as $key => $field) {
+            if (!isset($errors[$key])) {
+                continue;
+            }
+            if ($field !== '') {
+                return $field;
+            }
+        }
+        foreach (['company_name', 'contact_person', 'email', 'phone', 'product_name', 'brand', 'model', 'serial_number', 'purchase_origin', 'category', 'urgency', 'issue_description'] as $field) {
+            if (($data[$field] ?? '') === '') {
+                return $field === 'phone' ? 'phone_national' : $field;
+            }
+        }
+
+        return 'company_name';
+    }
+
+    private function colleagueError(string $raw): ?string
+    {
+        $parts = preg_split('/[\s,;]+/', $raw) ?: [];
+        $count = 0;
+        foreach ($parts as $part) {
+            $part = trim((string) $part);
+            if ($part === '') {
+                continue;
+            }
+            $count++;
+            if (!filter_var($part, FILTER_VALIDATE_EMAIL)) {
+                return 'portal.error.colleague';
+            }
+        }
+        if ($count > 10) {
+            return 'portal.error.colleagues_max';
+        }
+
+        return null;
+    }
+
+    private function equipmentHasOpenTicket(string $code, string $serial): bool
+    {
+        $repo = new EquipmentRepository($this->db);
+        $duplicates = new EquipmentDuplicates($this->db);
+        if ($code !== '' && PublicCode::isWellFormed($code) && (new QrPrefill($this->config))->enabled()) {
+            $row = $repo->findActiveByCode($code);
+            if ($row !== null && $duplicates->hasOpenTicket((int) $row['id'])['exists']) {
+                return true;
+            }
+        }
+        if ($serial === '') {
+            return false;
+        }
+        foreach ($repo->findBySerial($serial) as $row) {
+            if ($duplicates->hasOpenTicket((int) $row['id'])['exists']) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function rememberTriage(int $ticketId, string $category, string $urgency): void
+    {
+        try {
+            $stmt = $this->db->prepare('UPDATE tickets SET category = :category, urgency = :urgency WHERE id = :id');
+            $stmt->execute([
+                'category' => $category,
+                'urgency' => $urgency,
+                'id' => $ticketId,
+            ]);
+        } catch (Throwable) {
+        }
     }
 
     private function ticketFormRedirect(): never
@@ -490,9 +660,9 @@ final class TicketController
     {
         $errors = [];
         $required = [
-            'company_name', 'contact_person', 'email', 'phone', 'address',
-            'city', 'state', 'zip_code', 'product_name', 'brand', 'model',
-            'serial_number', 'purchase_origin', 'issue_description',
+            'company_name', 'contact_person', 'email', 'phone',
+            'product_name', 'brand', 'model', 'serial_number',
+            'purchase_origin', 'issue_description', 'category', 'urgency',
         ];
         if ($serialOptional) {
             $required = array_values(array_filter(
@@ -503,17 +673,37 @@ final class TicketController
 
         foreach ($required as $field) {
             if ($data[$field] === '') {
-                $errors['client.error.required'] = true;
+                $errors['portal.error.required'] = true;
                 break;
             }
         }
 
         if ($data['email'] !== '' && !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
-            $errors['client.error.email'] = true;
+            $errors['portal.error.email'] = true;
+        }
+        $phoneDigits = preg_replace('/[^\d+]/', '', $data['phone']) ?? '';
+        if (!preg_match('/^\+\d{8,16}$/', $phoneDigits)) {
+            $errors['portal.error.phone'] = true;
+        }
+        if (!in_array($data['category'], PortalForm::CATEGORIES, true)) {
+            $errors['portal.error.category'] = true;
+        }
+        if (!in_array($data['urgency'], PortalForm::URGENCIES, true)) {
+            $errors['portal.error.urgency'] = true;
+        }
+        if (!in_array($data['opened_by_channel'], PortalForm::CHANNELS, true) && $data['opened_by_channel'] !== 'prime') {
+            $errors['portal.error.channel'] = true;
+        }
+        if (($data['privacy_ok'] ?? '') !== '1') {
+            $errors['portal.error.consent'] = true;
+        }
+        $colleagueError = $this->colleagueError((string) ($data['also_notify'] ?? ''));
+        if ($colleagueError !== null) {
+            $errors[$colleagueError] = true;
         }
 
         if ($data['purchase_origin'] !== '' && !in_array($data['purchase_origin'], EquipmentService::PURCHASE_ORIGINS, true)) {
-            $errors['client.error.origin'] = true;
+            $errors['portal.error.origin'] = true;
         }
 
         if ($data['purchase_date'] !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $data['purchase_date'])) {
@@ -521,7 +711,7 @@ final class TicketController
         }
 
         if (mb_strlen($data['issue_description']) > 0 && mb_strlen($data['issue_description']) < 10) {
-            $errors['client.error.issue_short'] = true;
+            $errors['portal.error.issue'] = true;
         }
 
         return $errors;
