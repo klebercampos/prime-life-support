@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Core\ValueSet;
 use PDO;
 use RuntimeException;
 
@@ -71,9 +72,11 @@ final class Ticket
     public function create(array $data): int
     {
         $channel = (string) ($data['opened_by_channel'] ?? 'end_customer');
-        if (!in_array($channel, ['end_customer', 'distributor', 'prime'], true)) {
+        if (!ValueSet::allows('opened_by_channel', $channel)) {
             $channel = 'end_customer';
         }
+        $status = (string) ($data['status'] ?? 'Aberto');
+        ValueSet::assert('ticket_status', $status);
 
         $stmt = $this->db->prepare(
             'INSERT INTO tickets
@@ -87,7 +90,7 @@ final class Ticket
             'customer_id' => $data['customer_id'],
             'product_id' => $data['product_id'],
             'issue_description' => $data['issue_description'],
-            'status' => $data['status'] ?? 'Aberto',
+            'status' => $status,
             'assigned_to' => $data['assigned_to'] ?? null,
             'is_notified' => !empty($data['is_notified']) ? 1 : 0,
             'opened_by_channel' => $channel,
@@ -326,9 +329,7 @@ final class Ticket
 
     public function updateStatus(int $ticketId, string $status): bool
     {
-        if (!in_array($status, self::STATUSES, true)) {
-            throw new RuntimeException('Invalid status');
-        }
+        ValueSet::assert('ticket_status', $status);
 
         $stmt = $this->db->prepare(
             'UPDATE tickets SET status = :status, updated_at = CURRENT_TIMESTAMP WHERE id = :id'
@@ -461,7 +462,7 @@ final class Ticket
         );
 
         $channel = (string) ($data['sales_channel'] ?? 'unknown');
-        if (!in_array($channel, ['direct_prime', 'distributor', 'unknown'], true)) {
+        if (!ValueSet::allows('sales_channel', $channel)) {
             $channel = 'unknown';
         }
 
@@ -536,14 +537,12 @@ final class Ticket
         bool $isInternal = false,
         string $visibility = 'ALL_PARTICIPANTS'
     ): int {
-        if (!in_array($senderType, ['CLIENT', 'AGENT'], true)) {
-            throw new RuntimeException('Invalid sender_type');
-        }
+        ValueSet::assert('sender_type', $senderType);
 
         if ($isInternal) {
             $visibility = 'PRIVATE_INTERNAL';
         }
-        if (!in_array($visibility, ['PRIVATE_INTERNAL', 'DISTRIBUTOR', 'END_CUSTOMER', 'ALL_PARTICIPANTS'], true)) {
+        if (!ValueSet::allows('visibility', $visibility)) {
             $visibility = 'ALL_PARTICIPANTS';
         }
 
@@ -627,6 +626,7 @@ final class Ticket
         ?int $uploadedByUserId = null,
         string $visibility = 'ALL_PARTICIPANTS'
     ): int {
+        ValueSet::assert('visibility', $visibility);
         $stmt = $this->db->prepare(
             'INSERT INTO ticket_attachments
             (ticket_id, file_name, file_path, storage_key, uploaded_by_user_id, visibility, file_type)

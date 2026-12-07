@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * PDO database connection factory.
- * Supports MySQL and SQLite via .env (DB_DRIVER).
+ * MySQL 8 only.
  */
 
 $config = require __DIR__ . '/config.php';
@@ -25,31 +25,12 @@ if (!function_exists('db')) {
 
         $config = require __DIR__ . '/config.php';
         $db = $config['db'];
-        $driver = strtolower((string) $db['driver']);
+        $driver = strtolower((string) ($db['driver'] ?? 'mysql'));
 
-        if ($driver === 'sqlite') {
-            $sqlitePath = $db['sqlite_path'];
-            if (!str_starts_with($sqlitePath, DIRECTORY_SEPARATOR) && !preg_match('/^[A-Za-z]:\\\\/', $sqlitePath)) {
-                $sqlitePath = $config['app']['root_path'] . DIRECTORY_SEPARATOR . $sqlitePath;
-            }
-
-            $dir = dirname($sqlitePath);
-            if (!is_dir($dir)) {
-                mkdir($dir, 0775, true);
-            }
-
-            $dsn = 'sqlite:' . $sqlitePath;
-            $pdo = new PDO($dsn, null, null, [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_EMULATE_PREPARES => false,
-            ]);
-            $pdo->exec('PRAGMA foreign_keys = ON');
-
-            return $pdo;
+        if ($driver !== 'mysql') {
+            throw new RuntimeException('Apenas MySQL 8 é suportado. DB_DRIVER recebido: ' . $driver);
         }
 
-        // Default: MySQL
         $dsn = sprintf(
             'mysql:host=%s;port=%d;dbname=%s;charset=%s',
             $db['host'],

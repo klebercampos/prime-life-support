@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Core\ValueSet;
 use PDO;
 use RuntimeException;
 
@@ -71,18 +72,16 @@ final class Rma
             throw new RuntimeException('Invalid reason_code');
         }
 
-        $action = $data['action_required'] ?? 'Repair';
-        if (!in_array($action, self::ACTIONS, true)) {
-            throw new RuntimeException('Invalid action_required');
-        }
+        $action = (string) ($data['action_required'] ?? 'Repair');
+        ValueSet::assert('rma_action', $action);
 
-        $itemReturned = $data['item_returned'] ?? 'No';
-        if (!in_array($itemReturned, ['Yes', 'No'], true)) {
+        $itemReturned = (string) ($data['item_returned'] ?? 'No');
+        if (!ValueSet::allows('yes_no', $itemReturned)) {
             $itemReturned = 'No';
         }
 
-        $creditIssued = $data['credit_issued'] ?? 'No';
-        if (!in_array($creditIssued, ['Yes', 'No'], true)) {
+        $creditIssued = (string) ($data['credit_issued'] ?? 'No');
+        if (!ValueSet::allows('yes_no', $creditIssued)) {
             $creditIssued = 'No';
         }
 
@@ -299,6 +298,9 @@ final class Rma
             }
             if ($key === 'status' && $value !== null && !in_array((string) $value, self::STATUSES, true)) {
                 continue;
+            }
+            if (in_array($key, ['item_returned', 'credit_issued'], true) && $value !== null) {
+                ValueSet::assert('yes_no', (string) $value);
             }
             $params[$key] = $value;
         }

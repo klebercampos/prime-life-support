@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Migrations versionadas (`php scripts/migrate.php up|down|status`, opção `--pretend`) com tabela `schema_migrations`. A baseline é carimbada em bancos já existentes, sem recriar tabelas. `down` desfaz só o último lote; a baseline não é reversível e não apaga dados.
+- Tabela `settings` (`key`, `value`, `updated_at`) e helper `App\Core\Settings::get/set` para configurações e feature flags.
+- Snapshot somente leitura `database/schema.snapshot.sql`, gerado por `scripts/schema_snapshot.php`.
+
+### Changed
+
+- O banco passa a ser somente MySQL 8. Suporte a SQLite removido de configuração, conexão, scripts de backup/restore e documentação operacional.
+- Colunas ENUM são alargadas para `VARCHAR(64)` na migration de expand, sem apagar colunas nem linhas. Os valores permitidos ficam em `App\Core\ValueSet` e são validados na gravação.
+- `schema.sql` deixa de ser a fonte de verdade do schema.
+
 ## [1.0.0-baseline] — 2026-12-06
 
 Baseline de segurança operacional (versionamento, health check, backup/deploy/rollback) sem alteração de regras de negócio.

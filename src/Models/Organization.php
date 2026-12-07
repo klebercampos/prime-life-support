@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Core\ValueSet;
 use PDO;
-use RuntimeException;
 
 final class Organization
 {
@@ -77,9 +77,7 @@ final class Organization
     public function create(array $data): int
     {
         $type = (string) ($data['type'] ?? '');
-        if (!in_array($type, self::TYPES, true)) {
-            throw new RuntimeException('Invalid organization type');
-        }
+        ValueSet::assert('organization_type', $type);
 
         $stmt = $this->db->prepare(
             'INSERT INTO organizations
@@ -112,9 +110,7 @@ final class Organization
     public function update(int $id, array $data): bool
     {
         $type = (string) ($data['type'] ?? '');
-        if (!in_array($type, self::TYPES, true)) {
-            throw new RuntimeException('Invalid organization type');
-        }
+        ValueSet::assert('organization_type', $type);
 
         $stmt = $this->db->prepare(
             'UPDATE organizations SET

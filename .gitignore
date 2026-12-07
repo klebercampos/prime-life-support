@@ -1,7 +1,6 @@
 .env
 storage/mail_log/
 storage/logs/
-storage/database.sqlite
 public/uploads/
 dados_teste.sql
 massa_teste.sql

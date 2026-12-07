@@ -49,36 +49,28 @@ META_FILE="${WORKDIR}/backup-meta.txt"
   echo "app_root=${APP_ROOT}"
 } > "${META_FILE}"
 
-if [[ "${DB_DRIVER}" == "sqlite" ]]; then
-  SQLITE_PATH="${DB_SQLITE_PATH:-storage/database.sqlite}"
-  if [[ "${SQLITE_PATH}" != /* ]]; then
-    SQLITE_PATH="${APP_ROOT}/${SQLITE_PATH}"
-  fi
-  if [[ ! -f "${SQLITE_PATH}" ]]; then
-    echo "ERRO: SQLite não encontrado: ${SQLITE_PATH}" >&2
-    exit 1
-  fi
-  echo "==> Copiando SQLite..."
-  gzip -c "${SQLITE_PATH}" > "${DUMP_FILE}"
-else
-  if ! command -v mysqldump >/dev/null 2>&1; then
-    echo "ERRO: mysqldump não encontrado no PATH" >&2
-    exit 1
-  fi
-  echo "==> Dump MySQL (${DB_DATABASE}@${DB_HOST}:${DB_PORT})..."
-  export MYSQL_PWD="${DB_PASSWORD}"
-  mysqldump \
-    --host="${DB_HOST}" \
-    --port="${DB_PORT}" \
-    --user="${DB_USERNAME}" \
-    --single-transaction \
-    --routines \
-    --triggers \
-    --events \
-    --default-character-set=utf8mb4 \
-    "${DB_DATABASE}" | gzip -c > "${DUMP_FILE}"
-  unset MYSQL_PWD
+if [[ "${DB_DRIVER}" != "mysql" ]]; then
+  echo "ERRO: apenas MySQL 8 é suportado (DB_DRIVER=${DB_DRIVER})." >&2
+  exit 1
 fi
+
+if ! command -v mysqldump >/dev/null 2>&1; then
+  echo "ERRO: mysqldump não encontrado no PATH" >&2
+  exit 1
+fi
+echo "==> Dump MySQL (${DB_DATABASE}@${DB_HOST}:${DB_PORT})..."
+export MYSQL_PWD="${DB_PASSWORD}"
+mysqldump \
+  --host="${DB_HOST}" \
+  --port="${DB_PORT}" \
+  --user="${DB_USERNAME}" \
+  --single-transaction \
+  --routines \
+  --triggers \
+  --events \
+  --default-character-set=utf8mb4 \
+  "${DB_DATABASE}" | gzip -c > "${DUMP_FILE}"
+unset MYSQL_PWD
 
 echo "==> Empacotando uploads / anexos..."
 TAR_ARGS=()

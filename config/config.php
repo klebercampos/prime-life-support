@@ -86,7 +86,6 @@ return [
         'database' => env('DB_DATABASE', 'prime_support'),
         'username' => env('DB_USERNAME', 'root'),
         'password' => env('DB_PASSWORD', ''),
-        'sqlite_path' => env('DB_SQLITE_PATH', 'storage/database.sqlite'),
         'charset' => 'utf8mb4',
     ],
     'mail' => [

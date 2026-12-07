@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Core\ValueSet;
 use PDO;
 
 final class TicketEvent
@@ -24,6 +25,7 @@ final class TicketEvent
         string $visibility = 'ALL_PARTICIPANTS',
         ?array $meta = null
     ): int {
+        ValueSet::assert('visibility', $visibility);
         $stmt = $this->db->prepare(
             'INSERT INTO ticket_events
             (ticket_id, event_type, summary, actor_type, actor_name, visibility, meta_json)

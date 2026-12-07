@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Core\ValueSet;
 use PDO;
-use RuntimeException;
 
 final class User
 {
@@ -58,9 +58,7 @@ final class User
 
     public function create(string $name, string $email, string $password, string $role = 'agent', bool $active = true): int
     {
-        if (!in_array($role, self::ROLES, true)) {
-            throw new RuntimeException('Invalid role');
-        }
+        ValueSet::assert('user_role', $role);
 
         $stmt = $this->db->prepare(
             'INSERT INTO users (name, email, password_hash, role, is_active)
@@ -79,9 +77,7 @@ final class User
 
     public function update(int $id, string $name, string $email, string $role, bool $active, ?string $newPassword = null): bool
     {
-        if (!in_array($role, self::ROLES, true)) {
-            throw new RuntimeException('Invalid role');
-        }
+        ValueSet::assert('user_role', $role);
 
         if ($newPassword !== null && $newPassword !== '') {
             $stmt = $this->db->prepare(

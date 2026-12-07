@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Core\ValueSet;
 use PDO;
-use RuntimeException;
 
 final class TicketParticipant
 {
@@ -48,9 +48,7 @@ final class TicketParticipant
     public function add(array $data): int
     {
         $role = (string) ($data['participant_role'] ?? '');
-        if (!in_array($role, self::ROLES, true)) {
-            throw new RuntimeException('Invalid participant role');
-        }
+        ValueSet::assert('participant_role', $role);
 
         // Avoid exact duplicates for same ticket+role+org/contact/user
         $existing = $this->findDuplicate(

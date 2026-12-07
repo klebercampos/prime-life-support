@@ -32,7 +32,7 @@ Sistema de **tickets de atendimento ao cliente** da Prime Life Science Corp., bi
 | Camada | Tecnologia |
 |---|---|
 | Backend | PHP (versão estável suportada pela distro), PDO, MVC simplificado por módulo |
-| Banco | **MySQL 8 somente** (remover suporte a SQLite) |
+| Banco | **MySQL 8 somente** |
 | Frontend | HTML5, CSS com variáveis (tokens), JavaScript Vanilla |
 | Servidor | Nginx + PHP-FPM, Ubuntu (Hetzner VPS), **HTTPS obrigatório** |
 | Versionamento | Git/GitHub, SemVer, tags de release |
@@ -219,7 +219,7 @@ Tabela `settings` (chave/valor) controla módulos e funções em teste. Ex.: `mo
 - Tabela `schema_migrations(id, module, migration, batch, applied_at)`.
 - Comandos: `php scripts/migrate.php up | down [--batch=N] | status | --pretend`.
 - **Regra expand/contract:** nunca remover ou renomear coluna na mesma release que muda o código. Assim o código antigo continua funcionando com o banco novo, e **reverter o código não exige reverter o banco**.
-- `schema.sql` deixa de ser fonte de verdade; passa a ser snapshot gerado.
+- A fonte de verdade do schema são as migrations (`database/migrations/` e `app/Modules/*/migrations/`). `database/schema.snapshot.sql` é um snapshot somente leitura, gerado por `scripts/schema_snapshot.php`. `schema.sql` não define mais o banco.
 
 ### 9.3 Estrutura de deploy com releases
 

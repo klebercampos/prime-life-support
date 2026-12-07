@@ -63,29 +63,24 @@ DB_DATABASE="${DB_DATABASE:-prime_support}"
 DB_USERNAME="${DB_USERNAME:-root}"
 DB_PASSWORD="${DB_PASSWORD:-}"
 
-if [[ "${DB_DRIVER}" == "sqlite" ]]; then
-  SQLITE_PATH="${DB_SQLITE_PATH:-storage/database.sqlite}"
-  if [[ "${SQLITE_PATH}" != /* ]]; then
-    SQLITE_PATH="${APP_ROOT}/${SQLITE_PATH}"
-  fi
-  mkdir -p "$(dirname "${SQLITE_PATH}")"
-  echo "==> Restaurando SQLite em ${SQLITE_PATH}..."
-  gzip -dc "${WORKDIR}/database.sql.gz" > "${SQLITE_PATH}"
-else
-  if ! command -v mysql >/dev/null 2>&1; then
-    echo "ERRO: cliente mysql não encontrado no PATH" >&2
-    exit 1
-  fi
-  echo "==> Restaurando MySQL (${DB_DATABASE}@${DB_HOST}:${DB_PORT})..."
-  export MYSQL_PWD="${DB_PASSWORD}"
-  gzip -dc "${WORKDIR}/database.sql.gz" | mysql \
-    --host="${DB_HOST}" \
-    --port="${DB_PORT}" \
-    --user="${DB_USERNAME}" \
-    --default-character-set=utf8mb4 \
-    "${DB_DATABASE}"
-  unset MYSQL_PWD
+if [[ "${DB_DRIVER}" != "mysql" ]]; then
+  echo "ERRO: apenas MySQL 8 é suportado (DB_DRIVER=${DB_DRIVER})." >&2
+  exit 1
 fi
+
+if ! command -v mysql >/dev/null 2>&1; then
+  echo "ERRO: cliente mysql não encontrado no PATH" >&2
+  exit 1
+fi
+echo "==> Restaurando MySQL (${DB_DATABASE}@${DB_HOST}:${DB_PORT})..."
+export MYSQL_PWD="${DB_PASSWORD}"
+gzip -dc "${WORKDIR}/database.sql.gz" | mysql \
+  --host="${DB_HOST}" \
+  --port="${DB_PORT}" \
+  --user="${DB_USERNAME}" \
+  --default-character-set=utf8mb4 \
+  "${DB_DATABASE}"
+unset MYSQL_PWD
 
 if [[ -f "${WORKDIR}/uploads.tar.gz" ]]; then
   echo "==> Restaurando uploads..."

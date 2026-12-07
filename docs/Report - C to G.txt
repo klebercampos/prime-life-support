@@ -1,0 +1,791 @@
+
+veja esse sistema que eu criei com o cursor.ai
+Não quero um sistema de emissão de RMA, mas sim um sistema de ticket de atendimento ao cliente e uma das funcionalidades é a emissão de RMA se for necessário. 
+veja o md desse sistema. 
+
+Você é um arquiteto de software e um expert em Software Quality Assurance, UI e UX. Revise esse meu arquivo MD. Revise o site em 
+http://2.29.177.13/?route=ticket/create
+sistema administrativo em: http://2.29.177.13/?route=auth/login ou http://2.29.177.13/?route=admin
+login: admin@primelifescience.com 
+senha: Prime123
+
+Veja pontos de melhorias, remova coisas desnecessárias
+
+quero uma sugestão de acesso ao site para abertura de ticket, se é possível abrir ticket sem cadastrar uma conta vinculada, pois o mesmo produto pode ser usado por muitas pessoas no laboratório
+
+Sim, é possível, e o melhor caminho para o seu caso é abrir chamado sem conta. Com um equipamento usado por muita gente no laboratório, conta individual gera atrito (esquecem a senha, cada pessoa cria a sua, o chamado fica preso a quem abriu) e reduz a abertura de chamados. O formulário já é público, então o que falta é trocar "quem é você" por "como confirmamos o seu e-mail" e "quem mais acompanha".
+
+Modelo recomendado: sem conta, com identidade por e-mail e por equipamento
+
+1. Abertura sem cadastro, com e-mail confirmado.
+O solicitante informa nome, e-mail e telefone. Antes de o chamado entrar na fila da equipe, ele confirma o e-mail por um link ou código curto. Isso barra spam e garante que o protocolo chegue a uma caixa que existe. O formulário continua com honeypot, tempo mínimo de preenchimento e limite por IP.
+
+2. QR code no equipamento.
+Esta é a melhor solução para o laboratório. Cada equipamento recebe um adesivo com um QR que abre o formulário já preenchido com modelo, item number e número de série. Quem está diante do aparelho abre o chamado em 30 segundos pelo celular, sem digitar a série (que costuma vir errada). O link carrega um código do equipamento, não o número de série puro, para não ser adivinhável.
+
+3. Vários usuários no mesmo chamado, sem contas.
+No formulário, um campo opcional "Avisar também (e-mails de colegas)". Cada pessoa vira participante do chamado, recebe as atualizações e acessa o acompanhamento. O sistema já tem participantes e convites, então isso é principalmente de interface.
+
+4. Acompanhamento por link mágico, em vez de protocolo + e-mail digitados.
+Ao informar o e-mail, o participante recebe um link de uso temporário. Sem senha, e quem perde o protocolo ainda consegue entrar. Mantenha a opção protocolo + e-mail como alternativa.
+
+5. Chamados duplicados do mesmo equipamento.
+Quando alguém abre um chamado para uma série que já tem chamado em aberto, o formulário avisa: "Já existe um chamado em aberto para este equipamento. Deseja continuar?". Mostre só a existência, nunca o protocolo nem o conteúdo, para não expor dados de terceiros a quem só digitou uma série. A equipe ganha uma ação "Mesclar chamados" no painel para unir duplicados mantendo o histórico.
+
+Cuidados
+Privacidade: quem digita uma série qualquer não pode ver o histórico do equipamento. O histórico completo é só da equipe.
+Validação de participantes: colegas adicionados por e-mail só acessam depois de confirmar pelo link enviado a eles.
+Vínculo com a organização: não associe organização automaticamente pelo domínio do e-mail (Gmail, por exemplo, não identifica ninguém). Deixe o solicitante digitar a instituição e a equipe vincular à organização cadastrada.
+Consentimento (LGPD): aviso de que o e-mail e o telefone serão usados no atendimento.
+Evolução opcional, sem mudar a base
+
+Mais adiante, uma "Área do laboratório" com login por link mágico, também sem senha, listando todos os chamados e equipamentos da organização. Ela entra no roadmap sem refazer nada, porque a identidade já é o e-mail e a organização.
+
+Impacto no que já existe
+Item	Mudança
+Prompt 6 (portal)	Acrescentar e-mail confirmado, campo "Avisar também", aviso de duplicidade e link mágico
+Equipment (Prompt 11)	Código público do equipamento para o QR; geração dos QR codes em PDF para imprimir
+Tickets (Prompt 8)	Ação "Mesclar chamados"
+Segurança (Prompt 3)	Limite de tentativas no link mágico e expiração curta
+
+Se quiser, atualizo a especificação e escrevo um Prompt 6B pronto para o Cursor com esse fluxo completo, incluindo o gerador de QR por equipamento.
+
+sim, atualize tudo que for necessário e reescreva os prompts para eu aplicar no cursor.AI.
+
+Reescrevi os dois arquivos do zero, já consolidados na versão 3: PRIME-SUPPORT-DESK_ESPECIFICACAO.md e PRIME-SUPPORT-DESK_PROMPTS_CURSOR.md. As versões anteriores foram substituídas, então use só estas.
+
+O que mudou
+
+Especificação
+
+Nova seção 7, "Acesso e identidade sem conta", com os seis fluxos: e-mail confirmado, QR, colegas, link mágico, duplicidade e mesclagem. Ela inclui as tabelas novas e as regras de segurança dos tokens.
+Novo status unverified, para o chamado ainda sem e-mail confirmado. Ele fica invisível para a equipe e é apagado em 48 h se não for confirmado.
+Novo campo close_reason, com o motivo de encerramento, como merged para chamados mesclados.
+Novos módulo Access, eventos de domínio, permissão de mesclar e rotina purge_unverified.php.
+As suas três decisões anteriores estão consolidadas na seção 16.
+
+Prompts (agora 16, de 0 a 15)
+
+Prompt 6 (novo): módulo Access, com verificação de e-mail, link mágico, participantes e sessão isolada.
+Prompt 7 (novo): equipamentos como entidade própria, QR, etiquetas em PDF e aviso de duplicidade que mostra só a existência.
+Prompt 8: o portal agora tem confirmação de e-mail, campo "Avisar também" e acompanhamento por link.
+Prompt 10: acrescentei a ação "Mesclar chamados", reversível e sem apagar nada.
+Prompt 12: as notificações passam a tratar os e-mails de acesso, que são enviados na hora e sem token em log.
+Prompts 0, 3, 14 e 15: ajustados para as regras novas (nunca criar conta para cliente, testes de acesso e documentação do fluxo).
+Ordem de aplicação
+
+Siga a numeração, mas com estes cuidados:
+
+Prompts 0 e 1 primeiro, e só depois qualquer outro. Crie a tag v1.0.0-baseline e faça o backup antes de alterar qualquer coisa.
+Prompt 6 antes do 8. O portal depende do módulo Access e do de Equipamentos.
+Prompts 4 e 11 em branch separada, porque são os de maior risco (estrutura do código e numeração do RMA).
+
+Nos Prompts 3 e 12, o Cursor primeiro investiga e mostra os achados, e só aplica as correções depois da sua confirmação.
+
+Nos fluxos com e-mail, os testes em homologação dependem de a lista de teste receber os links de confirmação. Confira isso quando o Prompt 12 estiver aplicado.
+
+PRIME SUPPORT DESK ESPECIFICACAO
+Documento
+·MD
+PRIME SUPPORT DESK PROMPTS CURSOR
+Documento
+·MD
+
+você disse para : Como usar
+
+Coloque PRIME-SUPPORT-DESK_ESPECIFICACAO.md em docs/ESPECIFICACAO.md do repositório. Todos os prompts a referenciam.
+
+ocê disse para : Como usar
+
+Coloque PRIME-SUPPORT-DESK_ESPECIFICACAO.md em docs/ESPECIFICACAO.md do repositório. Todos os prompts a referenciam.
+Eu não tenho um arquivo chamado especificacao.md, mas copiei o arquivo que você criou, o PRIME-SUPPORT-DESK_ESPECIFICACAO.md ; preciso criar esse especificacao.md ou posso usar os dois arquivos tal como estão?
+
+Você não precisa criar um arquivo novo: basta renomear a cópia que você já fez. O que importa é o caminho e o nome exatos, porque os prompts mandam o Cursor ler docs/ESPECIFICACAO.md.
+
+Crie a pasta docs/ na raiz do repositório, se ainda não existir.
+Coloque lá o arquivo PRIME-SUPPORT-DESK_ESPECIFICACAO.md e renomeie para ESPECIFICACAO.md, tudo em maiúsculas e sem acento, para ficar docs/ESPECIFICACAO.md.
+Fique com um só arquivo. Se mantiver os dois, uma cópia fica desatualizada e o Cursor pode ler a errada.
+
+Maiúsculas e minúsculas: no Windows (Laragon) especificacao.md e ESPECIFICACAO.md funcionam igual, mas o servidor Hetzner é Linux e diferencia os dois. Use o nome exato desde o início para não quebrar depois.
+
+Se preferir manter o nome original, o Cursor não vai achar o arquivo pelo caminho dos prompts. Nesse caso, diga ao Cursor no começo de cada conversa: "A especificação está em docs/PRIME-SUPPORT-DESK_ESPECIFICACAO.md". Renomear é mais simples.
+
+O arquivo de prompts (PRIME-SUPPORT-DESK_PROMPTS_CURSOR.md) não precisa ficar no repositório; é só para você copiar e colar cada prompt no Cursor. Se quiser guardá-lo, pode deixar em docs/ com qualquer nome, pois nenhum prompt o referencia.
+
+A especificação vai para o repositório junto com o código, então ela passa a ser versionada pelo Git, como o resto do sistema. Quando o Cursor mudar algum comportamento, o Prompt 15 também atualiza esse arquivo.
+
+Entregue
+
+VERSION → 1.0.0-baseline
+CHANGELOG.md (Keep a Changelog) com [1.0.0-baseline] e [Unreleased] vazia
+Rodapé da equipe (admin/agent logados) lê VERSION
+GET /health e ?route=health → {"version":"...","db":"ok|fail"} (testado: db=ok)
+scripts/{common,backup,restore,deploy,rollback}.sh — credenciais só do .env
+docs/DEPLOY.md — layout, migração sem downtime, Nginx, rollback
+
+Tag e branch (execute você — não rodei)
+
+git add VERSION CHANGELOG.md public/health.php public/index.php public/js/i18n.js views/layout/footer.php scripts docs/DEPLOY.md
+git commit -m "chore: safety net baseline (version, health, deploy scripts)"
+
+git tag -a v1.0.0-baseline -m "Baseline operacional 1.0.0"
+git push origin v1.0.0-baseline
+
+git checkout -b develop
+git push -u origin develop
+
+No servidor Linux, após o checkout: chmod +x scripts/*.sh
+Como validar
+
+Logado como admin/agent → rodapé com a versão
+curl / php public/health.php
+Em Linux: ./scripts/backup.sh → ./scripts/restore.sh <arquivo> (pede YES)
+./scripts/deploy.sh tag-inexistente → current intacto
+Health falho na release nova → current intacto
+./scripts/rollback.sh → troca de symlink + reload php-fpm
+
+Detalhes de migração do layout git-pull → releases/current/shared: docs/DEPLOY.md.
+
+N
+
+Reviewing the output the person pasted.
+Você interrompeu a resposta do Claude
+
+Entregue
+
+VERSION → 1.0.0-baseline
+CHANGELOG.md (Keep a Changelog) com [1.0.0-baseline] e [Unreleased] vazia
+Rodapé da equipe (admin/agent logados) lê VERSION
+GET /health e ?route=health → {"version":"...","db":"ok|fail"} (testado: db=ok)
+scripts/{common,backup,restore,deploy,rollback}.sh — credenciais só do .env
+docs/DEPLOY.md — layout, migração sem downtime, Nginx, rollback
+
+Tag e branch (execute você — não rodei)
+
+git add VERSION CHANGELOG.md public/health.php public/index.php public/js/i18n.js views/layout/footer.php scripts docs/DEPLOY.md
+git commit -m "chore: safety net baseline (version, health, deploy scripts)"
+
+git tag -a v1.0.0-baseline -m "Baseline operacional 1.0.0"
+git push origin v1.0.0-baseline
+
+git checkout -b develop
+git push -u origin develop
+
+No servidor Linux, após o checkout: chmod +x scripts/*.sh
+Como validar
+
+Logado como admin/agent → rodapé com a versão
+curl / php public/health.php
+Em Linux: ./scripts/backup.sh → ./scripts/restore.sh <arquivo> (pede YES)
+./scripts/deploy.sh tag-inexistente → current intacto
+Health falho na release nova → current intacto
+./scripts/rollback.sh → troca de symlink + reload php-fpm
+
+Detalhes de migração do layout git-pull → releases/current/shared: docs/DEPLOY.md.
+
+Nao entendi o que isso ai quer dizer
+
+Isso é a resposta do Cursor ao Prompt 1 (a rede de segurança). Ele fez o trabalho e agora lista o que criou e o que você precisa executar, porque ele não roda comandos git por você, como pedi no prompt.
+
+O que ele criou
+Item	Para que serve, em português simples
+VERSION e CHANGELOG.md	Um arquivo com o número da versão (1.0.0-baseline) e um diário de mudanças. Hoje o sistema "tem um número".
+Rodapé com a versão	A equipe logada vê a versão no rodapé, para saber qual está no ar.
+/health	Uma página que responde se o sistema e o banco estão funcionando. Os scripts de deploy usam isso para decidir se a versão nova está saudável.
+scripts/backup.sh	Faz uma cópia de segurança do banco e dos uploads.
+scripts/restore.sh	Restaura uma cópia (pede que você digite YES antes).
+scripts/deploy.sh	Publica uma versão nova com segurança: faz backup, testa o /health e só então troca.
+scripts/rollback.sh	Volta para a versão anterior em segundos, se algo der errado.
+docs/DEPLOY.md	O manual de como organizar o servidor para usar tudo isso.
+
+Nada do que o sistema faz para o cliente mudou. Só foram acrescentadas a versão no rodapé e a página /health.
+
+O que você precisa fazer agora
+
+1. Salvar esse estado no Git (esse é o "ponto de retorno" da versão atual). No terminal, dentro da pasta do projeto, rode os comandos do bloco que o Cursor mandou:
+
+o git add e o git commit guardam as alterações;
+o git tag marca esse momento com o nome v1.0.0-baseline;
+o git push origin v1.0.0-baseline envia a marca para o GitHub;
+o git checkout -b develop e o git push -u origin develop criam o ramo de trabalho develop, onde as próximas mudanças serão feitas.
+
+2. Testar no seu computador, antes de qualquer coisa no servidor:
+
+entrar como admin e ver a versão no rodapé;
+abrir http://127.0.0.1:8000/health e ver {"version":"1.0.0-baseline","db":"ok"}.
+
+3. Testar os scripts só em ambiente de teste. Eles são para Linux, então no Windows (Laragon) você não consegue rodá-los. O ideal é testar em uma cópia do servidor, nunca direto na produção.
+
+O que você NÃO precisa fazer agora
+Não mexa no servidor de produção ainda. O servidor continua funcionando como hoje, com git pull. A mudança para o novo formato (releases/current/shared) está descrita em docs/DEPLOY.md, mas é um passo delicado e separado. Deixe para depois, quando houver um momento calmo.
+Não rode chmod +x scripts/*.sh agora. Isso só vale no servidor Linux, depois que o código estiver lá.
+Antes de seguir para o Prompt 2
+
+Faça um backup manual do banco de produção, mesmo sem os scripts novos, porque os próximos prompts alteram o banco. Se você não souber como, me diga e eu explico o passo a passo.
+
+Se os comandos do Git ou os testes derem erro, cole aqui a mensagem que apareceu. Se tudo passar, o próximo passo é o Prompt 2 (migrations).
+
+em qual terminal, do cursor, do git ou do hetzner. Mostre-me como fazer
+
+Use o terminal do Cursor, que roda no seu computador (Windows), dentro da pasta do projeto. O Git é só o programa que você chama nesse terminal, não é um terminal à parte. O Hetzner (servidor) não entra agora.
+
+Passo a passo
+
+1. Abra o terminal no Cursor
+
+Com o projeto aberto (pasta C:\laragon\www\prime-support), aperte Ctrl + ' (a tecla da crase/aspas simples) ou use o menu Terminal → New Terminal.
+Ele abre na parte de baixo, já dentro da pasta do projeto. Confirme que a linha mostra algo como PS C:\laragon\www\prime-support>.
+
+2. Veja se o Git está instalado
+
+powershell
+git --version
+
+Deve aparecer algo como git version 2.x. Se aparecer erro, instale o Git for Windows (git-scm.com) e reabra o Cursor.
+
+3. Confira o que vai ser salvo
+
+powershell
+git status
+
+Você deve ver os arquivos novos (VERSION, CHANGELOG.md, scripts, docs/DEPLOY.md etc.). Verifique que o arquivo .env não aparece na lista. Ele tem senhas e nunca deve ir para o GitHub. Se aparecer, pare e me avise antes de continuar.
+
+4. Salve as alterações
+
+powershell
+git add VERSION CHANGELOG.md public/health.php public/index.php public/js/i18n.js views/layout/footer.php scripts docs/DEPLOY.md
+git commit -m "chore: safety net baseline (version, health, deploy scripts)"
+
+Se o Git pedir seu nome e e-mail, rode antes (com os seus dados):
+
+powershell
+git config --global user.name "Seu Nome"
+git config --global user.email "seu@email.com"
+
+5. Crie a marca da versão e envie ao GitHub
+
+powershell
+git tag -a v1.0.0-baseline -m "Baseline operacional 1.0.0"
+git push origin v1.0.0-baseline
+
+Na primeira vez o Windows pode abrir uma janela para você entrar na conta do GitHub. É normal.
+
+6. Crie o ramo de trabalho develop
+
+powershell
+git checkout -b develop
+git push -u origin develop
+
+A partir daqui, o Cursor trabalha no develop, e a main fica intacta.
+
+Testar no seu computador
+
+Ligue o MySQL no Laragon e, no mesmo terminal, rode:
+
+powershell
+php -S 127.0.0.1:8000 -t public
+
+Abra no navegador:
+
+http://127.0.0.1:8000/health, que deve mostrar {"version":"1.0.0-baseline","db":"ok"}.
+Faça login como admin e veja a versão no rodapé.
+
+Para parar o servidor, aperte Ctrl + C no terminal.
+
+E o Hetzner?
+
+Só entra depois, quando você for publicar. Para acessar o servidor você usa SSH (por exemplo, ssh root@IP_DO_SERVIDOR) e roda comandos lá. Os scripts .sh só funcionam nesse servidor Linux, não no Windows. Por enquanto não é necessário mexer nele.
+
+Se algum comando der erro, copie a mensagem completa e cole aqui.
+
+veja o que aparece na imagem
+
+A tela mostra três problemas, em ordem de gravidade. Não rode ainda o git add e o git commit.
+
+1. O .env está versionado no Git (o mais grave)
+
+O .env aparece como modified, e a letra M ao lado dele na lista de arquivos confirma. Isso só acontece com arquivo que o Git já acompanha, ou seja, as senhas do banco e do e-mail provavelmente já estão no GitHub, em todo o histórico.
+
+O que fazer:
+
+Veja se ele foi mesmo enviado ao GitHub:
+powershell
+git log --oneline -- .env
+
+Se aparecer pelo menos uma linha, ele está no histórico.
+
+Pare de versioná-lo (isso mantém o arquivo no seu computador):
+powershell
+git rm --cached .env
+Crie ou edite o arquivo .gitignore na raiz do projeto, adicionando estas linhas:
+text
+.env
+storage/mail_log/
+storage/logs/
+storage/database.sqlite
+public/uploads/
+dados_teste.sql
+massa_teste.sql
+*.eml.txt
+Troque as senhas do banco (DB_PASSWORD) e do SMTP (se existir) no servidor, e a senha do admin do sistema. Se o repositório no GitHub for público, isso é urgente. Se for privado, ainda assim faça, porque o histórico guarda os valores antigos.
+
+Cuidado com o servidor: como o servidor usa git pull, quando esse commit chegar lá o Git vai apagar o .env de produção. Antes de fazer qualquer git pull no servidor, copie o arquivo:
+
+bash
+cp /var/www/prime-life-support/.env /root/env.backup
+
+Depois do pull, confira se o .env continua lá, e se não estiver, restaure a cópia.
+
+2. Dados de clientes e de teste no repositório
+storage/mail_log/: o mail.log está versionado e há dezenas de arquivos .eml.txt não versionados. Eles contêm e-mails reais (kcampos, kleber.sqa, outros). Não devem ir para o GitHub.
+public/uploads/ticket_13, 23, 27: são anexos enviados pelos clientes. Também não devem ir para o Git (e o Prompt 3 vai mover os uploads para fora de public/).
+dados_teste.sql, massa_teste.sql, PrimeCam 12pro.jpg, prompt_cursor_ai.md.txt e o arquivo "NOTIFICAÇÕES…": arquivos soltos na raiz. Se massa_teste.sql não tiver o ícone U na lista, ele já está versionado. Confira com:
+powershell
+git ls-files massa_teste.sql schema.sql storage/mail_log/mail.log
+
+Quem aparecer na resposta está versionado. Para os que não devem estar (como mail.log):
+
+powershell
+git rm --cached storage/mail_log/mail.log
+3. Você está num ramo criado pelo Cursor
+
+O terminal mostra cursor/phase1-security-access, e não main nem develop. Esse ramo foi criado pelo Cursor, provavelmente em um trabalho anterior (o nome indica uma "fase 1" de segurança). Isso muda o plano da tag. A tag v1.0.0-baseline deve marcar o que está hoje em produção, e não um ramo de trabalho.
+
+Rode estes comandos só de leitura e me envie o resultado:
+
+powershell
+git branch -a
+git log --oneline -5 main
+git log --oneline -5
+git diff --stat main
+
+Com isso eu vejo o que esse ramo já tem de diferente da main e digo onde colocar a tag e como seguir.
+
+O que continua seguro
+
+O comando git add que passei lista os arquivos um a um (VERSION, CHANGELOG.md, scripts, etc.), então ele não inclui o .env, os uploads nem os logs. Nunca use git add . nem git add -A neste projeto até o .gitignore estar pronto, e se o Cursor sugerir isso, recuse.
+
+Ordem agora: .gitignore e git rm --cached → troca das senhas → me enviar a saída dos quatro comandos acima → só então o commit e a tag.
+
+nao sei executar comandos no git ou no servidor linux, quando passar um comando como por exemplo criar um arquivo, editar etc, me explique como fazer e onde fazer. 
+Por exemplo, voce me disse 
+Crie ou edite o arquivo .gitignore na raiz do projeto, adicionando estas linhas:
+eu nao sei como fazer, me explique esse e os demais na sequencia que vc mandou
+
+Combinado: a partir de agora explico cada comando com onde executar e como. Vou seguir a mesma sequência de antes, dividida em partes.
+
+Dois lugares diferentes aparecem aqui:
+
+Seu computador, no terminal do Cursor (partes A e D).
+O servidor Hetzner, por SSH (parte B). Ele fica separado, e você só entra nele quando eu avisar.
+
+Regra geral do terminal: você digita (ou cola) o comando e aperta Enter. Para colar no terminal do Cursor, use Ctrl + V ou clique com o botão direito. Se aparecer um texto longo com : ou (END) embaixo, aperte a tecla q para sair dele.
+
+Parte A — No seu computador (terminal do Cursor)
+A1. Abrir o terminal
+
+No Cursor, aperte Ctrl + ' (a tecla da aspa simples, ao lado do Enter). Deve aparecer PS C:\laragon\www\prime-support> embaixo da tela.
+
+A2. Ver se o .env já foi para o GitHub
+
+Digite e aperte Enter:
+
+powershell
+git log --oneline -- .env
+Se aparecerem linhas (cada uma começa com um código como a1b2c3d), o .env está no histórico. Anote isso.
+Se não aparecer nada, ele nunca foi enviado, e você só tem o risco de ele ir no próximo commit.
+A3. Criar o arquivo .gitignore
+
+Esse arquivo diz ao Git quais arquivos ele deve ignorar. Na lista da esquerda do Cursor não aparece nenhum .gitignore, então vamos criar:
+
+Na lista de arquivos à esquerda, clique com o botão direito num espaço vazio, fora de qualquer pasta (por exemplo, embaixo de schema.sql).
+Clique em New File.
+Digite exatamente .gitignore (com o ponto no começo, sem .txt) e aperte Enter.
+O arquivo abre vazio. Cole este conteúdo:
+text
+.env
+storage/mail_log/
+storage/logs/
+storage/database.sqlite
+public/uploads/
+dados_teste.sql
+massa_teste.sql
+*.eml.txt
+Aperte Ctrl + S para salvar.
+
+Se o Cursor avisar que o arquivo já existe, abra o que existe e acrescente essas linhas no final, sem apagar o que já está lá.
+
+A4. Parar de acompanhar o .env e o mail.log
+
+De volta ao terminal, rode estes dois comandos, um de cada vez:
+
+powershell
+git rm --cached .env
+git rm --cached storage/mail_log/mail.log
+
+Isso não apaga os arquivos do seu computador. Só diz ao Git: "deixe de acompanhar isso". Cada comando responde com rm '.env' e rm 'storage/mail_log/mail.log'.
+
+A5. Conferir
+powershell
+git status
+
+Agora o .env deve aparecer em verde, na parte "Changes to be committed", como deleted: .env. Isso é o esperado. Ele não deve aparecer na lista vermelha de "Untracked files". Os arquivos .eml.txt, public/uploads/… e dados_teste.sql também devem sumir da lista vermelha.
+
+Não faça commit ainda. Falta a parte B antes.
+
+Parte B — No servidor Hetzner (por SSH)
+
+Faça isto só depois da parte A. Você vai proteger o servidor e trocar a senha do banco.
+
+B1. Entrar no servidor
+
+No terminal do Cursor (ou no PowerShell do Windows), digite, trocando pelo IP real do seu servidor:
+
+powershell
+ssh root@IP_DO_SERVIDOR
+
+Na primeira vez ele pergunta "Are you sure you want to continue connecting?". Digite yes e Enter. Depois peça a senha do servidor (ao digitar, nada aparece na tela, é normal) e aperte Enter. Quando aparecer algo como root@servidor:~#, você está dentro.
+
+Se o seu acesso usa outro usuário ou uma chave, use o mesmo que você sempre usa para entrar.
+
+B2. Guardar uma cópia do .env de produção
+
+Dentro do servidor, digite:
+
+bash
+cp /var/www/prime-life-support/.env /root/env.backup
+
+Se o comando voltar sem mensagem nenhuma, deu certo. Isso protege você: quando o servidor receber a próxima atualização do Git, o .env dele seria apagado, e essa cópia permite restaurá-lo.
+
+B3. Trocar a senha do banco de dados
+
+Escolha uma senha nova e forte e guarde num gerenciador de senhas. Para gerar uma, digite no servidor:
+
+bash
+openssl rand -base64 24
+
+Ele mostra uma senha aleatória. Copie (selecione com o mouse e clique com o botão direito) e guarde.
+
+Entre no MySQL:
+
+bash
+mysql -u root -p
+
+Ele pede a senha do MySQL do servidor. Se der erro de acesso, tente sudo mysql no lugar. Quando aparecer mysql>, você está dentro. Primeiro veja como o usuário aparece:
+
+sql
+SELECT user, host FROM mysql.user WHERE user='prime_user';
+
+Ele mostra uma tabela. Olhe a coluna host (provavelmente localhost ou 127.0.0.1). Agora troque a senha, usando o mesmo host que apareceu e a sua senha nova no lugar de SENHA_NOVA:
+
+sql
+ALTER USER 'prime_user'@'localhost' IDENTIFIED BY 'SENHA_NOVA';
+
+Deve responder Query OK. Saia do MySQL:
+
+sql
+exit
+
+Atenção: a partir daqui o site fica fora do ar, até você fazer o B4. Faça os dois passos em seguida.
+
+B4. Atualizar a senha no .env do servidor
+
+Abra o arquivo no editor nano:
+
+bash
+nano /var/www/prime-life-support/.env
+Use as setas do teclado para ir até a linha DB_PASSWORD=.
+Apague o valor antigo e digite a senha nova logo após o =, sem espaços e sem aspas.
+Para salvar: Ctrl + O e depois Enter.
+Para sair: Ctrl + X.
+B5. Testar
+
+Abra o site no navegador e veja se carrega e se o login funciona. Se aparecer erro de banco, volte ao B4 e confira se a senha foi digitada igual à do B3. Se precisar desfazer: cp /root/env.backup /var/www/prime-life-support/.env e use no MySQL a senha antiga.
+
+B6. Sair do servidor
+bash
+exit
+Parte C — Trocar a senha do admin do sistema
+
+No navegador, entre no painel e vá em Usuários. Procure admin@primelifescience.com e troque a senha. Se não houver a opção, me avise (o Prompt 3 cria o fluxo de troca de senha). Escolha uma senha que não seja a que foi compartilhada antes.
+
+Como o .env também existe no seu computador, atualize nele a DB_PASSWORD só se você usar o mesmo banco do servidor localmente. Normalmente o banco local é outro e não precisa mudar.
+
+Parte D — Descobrir em que ramo você está
+
+De volta ao terminal do Cursor (no seu computador), rode um comando de cada vez e me envie o que aparecer:
+
+powershell
+git branch -a
+git log --oneline -5 main
+git log --oneline -5
+git diff --stat main
+
+O que cada um mostra:
+
+o 1º lista os ramos que existem;
+o 2º mostra os últimos 5 registros da main;
+o 3º mostra os últimos 5 do ramo em que você está;
+o 4º mostra quantos arquivos são diferentes entre este ramo e a main.
+
+Eles só leem, não alteram nada. Se algum deles abrir uma tela com : embaixo, aperte q para sair.
+
+Quando terminar, me conte como foi cada parte. Se algo der erro em qualquer passo, copie a mensagem completa e cole aqui. Só depois disso faremos o commit e a tag.
+
+PS C:\laragon\www\prime-support> git rm --cached .env
+fatal: pathspec '.env' did not match any files
+
+Esse erro é só o Git dizendo que, neste momento, ele não está acompanhando o .env. Isso pode ser bom, mas na tela que você me mostrou antes o .env aparecia como modified, o que indicava o contrário. Algo mudou desde então (por exemplo, o comando já ter sido executado antes, ou o Cursor ter mexido nisso), então vamos verificar sem alterar nada.
+
+Passo 1. Ver se o Git acompanha o .env
+
+No terminal do Cursor, digite e aperte Enter:
+
+powershell
+git ls-files .env
+Se aparecer .env: o Git ainda acompanha o arquivo. Me avise, porque o erro anterior seria estranho e eu preciso entender o motivo.
+Se não aparecer nada: o Git não acompanha mais o .env. Siga para o passo 2.
+Passo 2. Ver o estado geral
+powershell
+git status
+
+Procure o .env na resposta:
+
+O que você vê	O que significa
+deleted: .env em verde (em "Changes to be committed")	O git rm --cached já funcionou antes. Está tudo certo.
+Nenhuma menção ao .env	Ele está ignorado pelo .gitignore e não é acompanhado. Também está certo.
+.env em vermelho (em "Untracked files")	Ele não é acompanhado, mas o .gitignore ainda não o protege. Confira se o .gitignore foi salvo (A3).
+Passo 3. Ver se o .env ficou no histórico do GitHub
+powershell
+git log --oneline -- .env
+Se aparecerem linhas (cada uma começa com um código como a1b2c3d): o arquivo já esteve em algum commit. Por isso a troca de senhas (parte B) continua necessária.
+Se não aparecer nada: ele nunca entrou em um commit. Mesmo assim, troque as senhas por precaução, já que elas foram vistas em tela e no histórico de conversa.
+
+Se o resultado abrir uma tela com : embaixo, aperte q para sair.
+
+Me envie o resultado dos três comandos (copie o texto do terminal e cole aqui). Com isso eu te digo se pode seguir para o mail.log (A4, segundo comando) e para o servidor (parte B), sem arriscar nada.
+
+resultado do comando git status
+
+Boas notícias e um ajuste. Primeiro, o que a imagem mostra:
+
+Está bom:
+
+O .env, o mail.log, os arquivos .eml.txt, public/uploads/, dados_teste.sql e massa_teste.sql sumiram da lista. O .gitignore que você criou (ele aparece na lista) está funcionando.
+
+Precisa de ajuste:
+
+Apareceram duas coisas novas: storage/private/attachments/ticket_1/ (e 2, 3, 4, 999001) e storage/tmp_sec_test.txt. São anexos e um arquivo de teste. Parece que o Cursor já moveu os uploads para essa pasta nova. Anexos de clientes não podem ir para o GitHub.
+
+Não dá para ter certeza ainda: a imagem começa em "Changes not staged for commit", mas, se houver uma seção "Changes to be committed" (em verde), ela ficaria acima, fora do corte. Também não dá para ver o ramo. Por isso preciso de mais um resultado, abaixo.
+
+Passo 1. Acrescentar duas linhas ao .gitignore
+
+Onde: no Cursor, na lista de arquivos à esquerda.
+
+Clique em .gitignore para abri-lo.
+Clique no final do texto e aperte Ctrl + End para ir ao fim do arquivo.
+Aperte Enter para começar uma linha nova e cole:
+text
+storage/private/
+storage/tmp_*
+Aperte Ctrl + S para salvar.
+Passo 2. Ver o estado de forma compacta
+
+Onde: no terminal do Cursor (Ctrl + '). Rode um de cada vez:
+
+powershell
+git status --short
+
+Esse comando mostra uma linha por arquivo, curta, sem cortar o topo. Para ler: M = modificado, ?? = novo e ainda não acompanhado, D = apagado, A = adicionado. Se uma letra aparecer na primeira coluna (por exemplo D  .env), o arquivo já está preparado para o commit.
+
+powershell
+git ls-files .env
+
+Se não aparecer nada, o Git não acompanha mais o .env.
+
+powershell
+git log --oneline -- .env
+
+Se aparecerem linhas com um código (como a1b2c3d), o .env já esteve em algum commit. Se aparecer uma tela com : embaixo, aperte q para sair.
+
+Passo 3. Descobrir o ramo
+
+Rode também (um de cada vez):
+
+powershell
+git branch -a
+git log --oneline -5 main
+git log --oneline -5
+git diff --stat main
+
+Se algum deles abrir uma tela com : embaixo, aperte q.
+
+O que enviar
+
+Copie o texto que apareceu no terminal para cada comando (selecione com o mouse e use Ctrl + C) e cole aqui. Não precisa organizar, só colar em sequência.
+
+Ainda não faça commit e não mexa no servidor. Com esses resultados eu confirmo duas coisas: se as senhas já estão no histórico do GitHub (isso decide se a troca de senhas é urgente) e em qual ramo colocar a tag v1.0.0-baseline.
+
+PS C:\laragon\www\prime-support> git status --short
+D  .env
+ M public/index.php
+ M public/js/i18n.js
+D  storage/mail_log/mail.log
+ M views/layout/footer.php
+?? .cursor/
+?? .gitignore
+?? CHANGELOG.md
+?? VERSION
+?? docs/
+?? public/health.php
+?? scripts/backup.sh
+?? scripts/common.sh
+?? scripts/deploy.sh
+?? scripts/restore.sh
+?? scripts/rollback.sh
+PS C:\laragon\www\prime-support> git ls-files .env
+PS C:\laragon\www\prime-support> git log --oneline -- .env
+88c9829 Sistema Prime Life Science Support & RMA v1.0
+PS C:\laragon\www\prime-support> git branch -a
+* cursor/phase1-security-access
+  main
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/cursor/phase1-security-access
+  remotes/origin/main
+PS C:\laragon\www\prime-support> git log --oneline -5 main
+4aa52bb (origin/main, origin/HEAD, main) Adiciona massa de dados de teste
+761657f Aplica identidade visual oficial da Prime Life Science
+88c9829 Sistema Prime Life Science Support & RMA v1.0
+PS C:\laragon\www\prime-support> git diff --stat main
+ .env                                               |  35 -
+ .env.example                                       |  26 +-
+ ...VIO DE E-MAILS DO PORTAL PRIME LIFE SCIENCE.md" | 241 ++++++
+ config/config.php                                  |  23 +
+ migrations/001_phase1_security.sql                 |  55 ++
+ migrations/002_phase2_organizations.sql            |  75 ++
+ migrations/migrate_notifications_etapa2.php        |  86 +++
+ migrations/migrate_notifications_etapa3.php        |  62 ++
+ migrations/migrate_notifications_etapa4.php        |  68 ++
+ migrations/migrate_notifications_etapa5.php        |  57 ++
+ migrations/migrate_phase1.php                      | 146 ++++
+ migrations/migrate_phase2.php                      | 291 ++++++++
+ migrations/migrate_phase3.php                      | 134 ++++
+ migrations/migrate_phase4.php                      | 147 ++++
+ public/css/app.css                                 |  14 +-
+ public/index.php                                   | 192 ++++-
+ public/js/i18n.js                                  | 402 +++++++++-
+ public/uploads/.htaccess                           |   8 +-
+ scripts/process_notifications.php                  |  28 +
+ src/Controllers/AdminController.php                | 827 ++++++++++++++++++++-
+ src/Controllers/AuthController.php                 | 190 +++++
+ src/Controllers/FileController.php                 | 142 ++++
+ src/Controllers/OrganizationController.php         | 198 +++++
+ src/Controllers/RmaController.php                  | 395 +++++++++-
+ src/Controllers/TicketController.php               | 321 ++++++--
+ src/Helpers/Auth.php                               | 183 +++++
+ src/Helpers/DashboardMetrics.php                   | 185 +++++
+ src/Helpers/FileStorage.php                        |  94 +++
+ src/Helpers/Mailer.php                             | 178 ++++-
+ src/Helpers/NotificationRecipients.php             | 131 ++++
+ src/Helpers/NotificationService.php                | 434 +++++++++++
+ src/Helpers/NotificationTemplates.php              | 476 ++++++++++++
+ src/Helpers/SmtpTransport.php                      | 178 +++++
+ src/Helpers/TicketNotifier.php                     | 426 +++++++++++
+PS C:\laragon\www\prime-support>
+
+Você está mais perto do que parece. Veja o que o resultado diz.
+
+O que está certo
+D  .env e D  storage/mail_log/mail.log (a letra D na primeira coluna): os dois já estão marcados para deixar de ser acompanhados pelo Git. O comando git ls-files .env voltou vazio, o que confirma. O erro de antes apareceu porque o .env já tinha sido tirado do acompanhamento.
+Os anexos, os logs e o arquivo de teste sumiram da lista. O .gitignore está funcionando.
+O que ainda preocupa
+
+O comando git log --oneline -- .env mostrou o commit 88c9829, o primeiro do sistema. O .env foi enviado ao GitHub naquele momento e continua no histórico da main, mesmo depois de você tirá-lo do acompanhamento agora.
+
+Isso é grave só se aquele .env tinha senhas reais de produção. Se tinha só a configuração do seu computador (Laragon, banco local), o risco é pequeno. Vamos descobrir qual dos dois é o caso.
+
+O que o resto da tela revela
+
+O ramo cursor/phase1-security-access tem muito trabalho que a main não tem: organizações, notificações, segurança, participantes, migrations. Esse ramo já está no GitHub (remotes/origin/cursor/...). Isso levanta uma pergunta importante: qual versão está rodando hoje no servidor, a main ou esse ramo? A tag v1.0.0-baseline precisa marcar exatamente o que está em produção, então vamos descobrir antes de criá-la.
+
+Passo 1. Salvar o que já está pronto (no seu computador)
+
+Onde: terminal do Cursor (Ctrl + '). Rode um de cada vez.
+
+Primeiro, a limpeza de segurança (um commit só com isso):
+
+powershell
+git add .gitignore
+git commit -m "chore: stop tracking .env and mail logs"
+
+O git add .gitignore inclui o arquivo na lista. O git commit guarda tudo o que já estava marcado (a saída do .env e do mail.log, mais o .gitignore). Ele responde com algo como 3 files changed.
+
+Depois, os arquivos do Prompt 1 (um commit separado):
+
+powershell
+git add VERSION CHANGELOG.md docs scripts public/health.php public/index.php public/js/i18n.js views/layout/footer.php
+git commit -m "chore: safety net baseline (version, health, deploy scripts)"
+
+Deixei a pasta .cursor/ de fora de propósito, para você olhar o conteúdo dela com calma depois.
+
+Para conferir, rode git status --short. A lista deve estar quase vazia (no máximo .cursor/).
+
+Esses commits ficam só no seu computador. Eles não mexem no servidor nem na main.
+
+Passo 2. Ver se o repositório é público ou privado
+
+Onde: navegador.
+
+Abra uma janela anônima (Ctrl + Shift + N no Chrome).
+Acesse https://github.com/klebercampos/prime-life-support.
+Se a página abrir: o repositório é público, e qualquer pessoa pode ver o histórico, incluindo o .env antigo. Trate como urgente.
+Se aparecer "404" ou pedir login: é privado. O risco é bem menor.
+Passo 3. Ver o que havia no .env antigo
+
+Onde: terminal do Cursor.
+
+powershell
+git show 88c9829:.env
+
+Ele mostra na tela o conteúdo daquele arquivo na época do primeiro commit. Procure as linhas DB_PASSWORD= e MAIL_PASSWORD= (e, se houver, outras com PASSWORD ou KEY).
+
+Não cole os valores aqui. Só me diga:
+
+DB_PASSWORD estava vazia, ou tinha uma senha?
+Essa senha é igual à que o servidor usa hoje, ou diferente?
+Havia senha de e-mail (MAIL_PASSWORD)?
+Passo 4. Descobrir o que roda no servidor
+
+Onde: servidor, por SSH. Esses comandos só leem, não alteram nada.
+
+No terminal do Cursor, entre no servidor (troque IP_DO_SERVIDOR pelo IP real):
+powershell
+ssh root@IP_DO_SERVIDOR
+Já dentro do servidor (a linha vira algo como root@servidor:~#), rode um de cada vez:
+bash
+cd /var/www/prime-life-support
+git branch --show-current
+git log --oneline -3
+git status --short
+
+O que cada um mostra: o nome do ramo que o servidor usa, os 3 últimos registros e se há arquivos alterados direto no servidor.
+
+Saia:
+bash
+exit
+
+Não rode git pull no servidor. Se o servidor estiver na main e você puxar o ramo novo, o .env de produção seria apagado.
+
+O que me enviar
+Se o repositório é público ou privado (passo 2).
+As respostas sobre o .env antigo (passo 3), sem os valores.
+O texto que apareceu nos comandos do passo 4 (ramo, registros e status do servidor).
+
+Com isso eu te digo:
+
+se a troca de senhas é urgente ou preventiva;
+onde colocar a tag v1.0.0-baseline;
+como levar o ramo novo para a main sem arriscar o servidor.
+
+Ainda não crie a tag nem faça push.

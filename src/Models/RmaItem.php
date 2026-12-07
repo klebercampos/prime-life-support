@@ -34,9 +34,7 @@ final class RmaItem
             throw new RuntimeException('Invalid reason_code');
         }
         $action = (string) ($data['action_required'] ?? 'Repair');
-        if (!in_array($action, Rma::ACTIONS, true)) {
-            throw new RuntimeException('Invalid action_required');
-        }
+        \App\Core\ValueSet::assert('rma_action', $action);
 
         $stmt = $this->db->prepare(
             'INSERT INTO rma_items

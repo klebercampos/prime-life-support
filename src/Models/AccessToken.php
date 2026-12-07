@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Core\ValueSet;
 use PDO;
 
 final class AccessToken
@@ -32,7 +33,8 @@ final class AccessToken
         $hash = hash('sha256', $plain);
         $expires = date('Y-m-d H:i:s', time() + $ttlSeconds);
 
-        if (!in_array($viewerRole, ['end_customer', 'distributor', 'prime'], true)) {
+        ValueSet::assert('access_purpose', $purpose);
+        if (!ValueSet::allows('viewer_role', $viewerRole)) {
             $viewerRole = 'end_customer';
         }
 

@@ -191,7 +191,7 @@ Comportamento de segurança:
 - Faz backup antes.
 - Extrai a tag em `releases/<tag>`.
 - Liga `shared`.
-- Roda migrate **somente se** existir `scripts/migrate.php` (ou `bin/migrate` / `scripts/migrate.sh`).
+- Roda `php scripts/migrate.php up` se o arquivo existir (ou `bin/migrate` / `scripts/migrate.sh`).
 - Executa `/health` **na nova release** (PHP CLI por padrão).
 - **Só então** troca o symlink `current`.
 - Mantém as últimas 5 releases (`KEEP_RELEASES`).

@@ -148,7 +148,7 @@ echo "==> 4/7 Migrações..."
 run_migrate() {
   local dir="$1"
   if [[ -f "${dir}/scripts/migrate.php" ]]; then
-    (cd "${dir}" && php scripts/migrate.php)
+    (cd "${dir}" && php scripts/migrate.php up)
   elif [[ -f "${dir}/bin/migrate" ]]; then
     (cd "${dir}" && php bin/migrate)
   elif [[ -x "${dir}/scripts/migrate.sh" ]]; then

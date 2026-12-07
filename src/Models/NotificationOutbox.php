@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Core\ValueSet;
 use PDO;
 use PDOException;
 
@@ -51,6 +52,7 @@ final class NotificationOutbox
 
         try {
             $stmt = $this->db->prepare($sql);
+            ValueSet::assert('outbox_status', self::STATUS_PENDING);
             $stmt->execute([
                 'dedupe_key' => $data['dedupe_key'],
                 'ticket_id' => $data['ticket_id'] ?? null,
@@ -182,6 +184,7 @@ final class NotificationOutbox
     public function markFailed(int $id, int $attemptNo, int $maxAttempts, string $error, ?string $transportMode = null): void
     {
         $final = $attemptNo >= $maxAttempts ? self::STATUS_FAILED : self::STATUS_PENDING;
+        ValueSet::assert('outbox_status', $final);
         // Backoff: 1, 2, 5, 10, 30 minutes
         $delayMinutes = match (true) {
             $attemptNo <= 1 => 1,
@@ -270,6 +273,7 @@ final class NotificationOutbox
         ?string $transportMode,
         ?string $error
     ): void {
+        ValueSet::assert('attempt_status', $status);
         $stmt = $this->db->prepare(
             'INSERT INTO notification_attempts
             (outbox_id, attempt_no, status, transport_mode, error_message)

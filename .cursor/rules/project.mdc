@@ -1,0 +1,30 @@
+---
+description: Regras obrigatórias do Prime Life Support Desk (escopo, módulos, i18n, segurança, migrations)
+alwaysApply: true
+---
+
+# Prime Life Support Desk — regras do repositório
+
+## Contexto
+
+Sistema de tickets de atendimento ao cliente (**Prime Life Support Desk**), PHP + MySQL 8 + JS Vanilla, bilíngue pt-BR/en-US.
+
+- Arquitetura e requisitos em `docs/ESPECIFICACAO.md` — **fonte de verdade**.
+- O **ticket** é a entidade central; **RMA** é uma ação opcional do ticket.
+- Clientes externos **NÃO** têm conta nem senha: acessam por e-mail confirmado (link/código).
+- Só a equipe Prime tem login.
+
+## Regras
+
+1. Antes de alterar qualquer coisa, leia `docs/ESPECIFICACAO.md` e o código afetado. Faça mudanças pequenas e coesas.
+2. Não faça nada fora do escopo pedido. Se achar um problema fora do escopo, liste-o no final em **Observações** sem corrigir.
+3. Todo código novo vive dentro de `app/Modules/<Modulo>/`. Módulos só se comunicam por Service público ou por evento de domínio, nunca por acesso direto às tabelas de outro módulo.
+4. Nunca escreva texto fixo em views ou controllers. Use chaves de idioma em `lang/pt-BR.php` e `lang/en-US.php` do módulo. Códigos internos (status, papéis, visibilidade) são em inglês e traduzidos na exibição.
+5. Toda alteração de banco é uma migration com `up()` e `down()`, seguindo expand/contract: nunca remover nem renomear coluna na mesma entrega em que o código muda.
+6. Segurança: CSRF em todo POST, escape de saída, PDO com parâmetros, validação de entrada no servidor, permissões checadas no servidor. Tokens e códigos de acesso são gerados com `random_bytes`, gravados apenas como hash, de uso único e com expiração curta. Nunca registrar senhas, tokens, códigos ou dados pessoais em log.
+7. Nunca criar conta, senha ou login para clientes externos.
+8. Nenhum segredo, senha, IP ou e-mail pessoal no código, nos testes versionados ou na documentação. Use `.env`, settings e fixtures fictícias.
+9. Cores, fontes e espaçamentos vêm de variáveis CSS (tokens) do arquivo de marca. Não crie cores novas.
+10. Datas gravadas em UTC; exibidas no formato do idioma e no fuso do usuário.
+11. Ao final de cada tarefa: rodar os testes, atualizar `CHANGELOG.md` (seção Unreleased) e resumir: o que mudou, arquivos tocados, migrations criadas, como testar e como reverter.
+12. Não faça commit nem push sem pedido explícito. Não rode comandos destrutivos (`DROP`, `rm -rf`, `git reset --hard`, `git push --force`).
