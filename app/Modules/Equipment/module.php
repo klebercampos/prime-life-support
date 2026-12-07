@@ -13,7 +13,7 @@ return [
     'menu' => [
         [
             'label_key' => 'admin.equipment',
-            'label' => 'Equipamento',
+            'label' => 'Histórico de equipamento',
             'href' => '/?route=admin/equipment',
             'permission' => 'staff',
             'order' => 40,

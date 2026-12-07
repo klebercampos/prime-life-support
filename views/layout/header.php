@@ -59,35 +59,81 @@ if ($plsKernel instanceof \App\Core\Kernel) {
             },
         };
     </script>
-    <link rel="stylesheet" href="/assets/css/brand.css">
-    <link rel="stylesheet" href="/css/app.css">
+    <link rel="stylesheet" href="/assets/css/brand.css?v=<?= (int) (@filemtime(dirname(__DIR__, 2) . '/public/assets/css/brand.css') ?: time()) ?>">
+    <link rel="stylesheet" href="/css/app.css?v=<?= (int) (@filemtime(dirname(__DIR__, 2) . '/public/css/app.css') ?: time()) ?>">
     <script>window.PLS_LANG = <?= json_encode($plsLangExport, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
     <script src="/js/i18n.js" defer></script>
 </head>
+<?php
+$plsMenuUser = is_array($authUser) ? $authUser : null;
+$plsRole = $plsMenuUser !== null ? (string) ($plsMenuUser['role'] ?? '') : '';
+$plsTeamBar = in_array($plsRole, ['admin', 'agent', 'finance', 'distributor'], true);
+$plsMenuItems = \App\Core\Menu::items($plsMenuUser, (string) $currentPath);
+$plsMainItems = [];
+$plsPublicItems = [];
+foreach ($plsMenuItems as $plsItem) {
+    if ($plsTeamBar && ($plsItem['_group'] ?? '') === 'public') {
+        $plsPublicItems[] = $plsItem;
+        continue;
+    }
+    $plsMainItems[] = $plsItem;
+}
+$plsUserName = $plsMenuUser !== null ? trim((string) ($plsMenuUser['name'] ?? '')) : '';
+?>
 <body class="min-h-screen flex flex-col">
-<header class="site-header">
+<header class="site-header<?= $plsTeamBar ? ' site-header--team' : '' ?>">
     <div class="shell site-header__bar">
         <?php $logoClass = 'brand-lockup__logo'; require dirname(__DIR__) . '/components/logo.php'; ?>
 
-        <nav class="site-nav" aria-label="Main">
-            <?= \App\Core\Menu::render(is_array($authUser) ? $authUser : null, (string) $currentPath) ?>
+        <nav class="site-nav" aria-label="<?= e(__('nav.main')) ?>">
+            <?php foreach ($plsMainItems as $plsItem): ?>
+                <?= \App\Core\Menu::link($plsItem) ?>
+            <?php endforeach; ?>
+            <?php if ($plsPublicItems !== []): ?>
+                <details class="nav-menu">
+                    <summary class="site-nav__link" data-i18n="nav.public_portal"><?= e(__('nav.public_portal')) ?></summary>
+                    <div class="nav-menu__panel">
+                        <?php foreach ($plsPublicItems as $plsItem): ?>
+                            <?= \App\Core\Menu::link($plsItem, 'nav-menu__link') ?>
+                        <?php endforeach; ?>
+                    </div>
+                </details>
+            <?php endif; ?>
         </nav>
 
-        <div class="lang-switch" role="group" aria-label="Language">
-            <span class="sr-only" data-i18n="nav.language">Idioma</span>
-            <button type="button" data-set-lang="pt-BR" class="lang-btn" aria-pressed="false">
-                <span data-i18n="lang.pt">Português (BR)</span>
-            </button>
-            <button type="button" data-set-lang="en-US" class="lang-btn" aria-pressed="false">
-                <span data-i18n="lang.en">English (US)</span>
-            </button>
-            <?php if (is_array($authUser)): ?>
-                <form method="post" action="/?route=auth/logout" class="inline">
-                    <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
-                    <button type="submit" class="lang-btn" data-i18n="nav.logout">Sair</button>
-                </form>
-            <?php endif; ?>
-        </div>
+        <?php if ($plsTeamBar): ?>
+            <details class="user-menu">
+                <summary class="site-nav__link" aria-label="<?= e(__('nav.account')) ?>">
+                    <span data-i18n="nav.account" class="sr-only"><?= e(__('nav.account')) ?></span>
+                    <?= e($plsUserName !== '' ? $plsUserName : __('nav.account')) ?>
+                </summary>
+                <div class="user-menu__panel">
+                    <div class="lang-switch" role="group" aria-label="<?= e(__('nav.language')) ?>">
+                        <span class="sr-only" data-i18n="nav.language"><?= e(__('nav.language')) ?></span>
+                        <button type="button" data-set-lang="pt-BR" class="lang-btn" aria-pressed="false">
+                            <span data-i18n="lang.pt"><?= e(__('lang.pt')) ?></span>
+                        </button>
+                        <button type="button" data-set-lang="en-US" class="lang-btn" aria-pressed="false">
+                            <span data-i18n="lang.en"><?= e(__('lang.en')) ?></span>
+                        </button>
+                    </div>
+                    <form method="post" action="/?route=auth/logout">
+                        <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                        <button type="submit" class="user-menu__logout" data-i18n="nav.logout"><?= e(__('nav.logout')) ?></button>
+                    </form>
+                </div>
+            </details>
+        <?php else: ?>
+            <div class="lang-switch" role="group" aria-label="<?= e(__('nav.language')) ?>">
+                <span class="sr-only" data-i18n="nav.language"><?= e(__('nav.language')) ?></span>
+                <button type="button" data-set-lang="pt-BR" class="lang-btn" aria-pressed="false">
+                    <span data-i18n="lang.pt"><?= e(__('lang.pt')) ?></span>
+                </button>
+                <button type="button" data-set-lang="en-US" class="lang-btn" aria-pressed="false">
+                    <span data-i18n="lang.en"><?= e(__('lang.en')) ?></span>
+                </button>
+            </div>
+        <?php endif; ?>
     </div>
 </header>
 <main class="shell site-main">

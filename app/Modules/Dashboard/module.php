@@ -21,9 +21,9 @@ return [
         ],
         [
             'label_key' => 'nav.admin',
-            'label' => 'Painel Prime Life',
+            'label' => 'Painel',
             'href' => '/?route=admin',
-            'permission' => 'staff',
+            'permission' => 'operations',
             'order' => 30,
             'active' => [['exact' => 'admin'], ['prefix' => 'admin/ticket']],
         ],

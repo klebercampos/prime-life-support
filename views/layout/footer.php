@@ -69,5 +69,18 @@ if ($showAppVersion) {
         </div>
     </div>
 </footer>
+<?php if (!empty($pageScripts) && is_array($pageScripts)): ?>
+    <?php foreach ($pageScripts as $pageScript): ?>
+        <?php
+        $src = (string) $pageScript;
+        $disk = dirname(__DIR__, 2) . '/public' . (string) parse_url($src, PHP_URL_PATH);
+        $stamp = @filemtime($disk);
+        if ($stamp) {
+            $src .= (str_contains($src, '?') ? '&' : '?') . 'v=' . $stamp;
+        }
+        ?>
+        <script src="<?= htmlspecialchars($src, ENT_QUOTES, 'UTF-8') ?>" defer></script>
+    <?php endforeach; ?>
+<?php endif; ?>
 </body>
 </html>

@@ -68,7 +68,10 @@ assertTrue(str_contains($dash, 'customer_org_id'), 'Dashboard filtra cliente fin
 assertTrue(str_contains($dash, 'assigned_to'), 'Dashboard filtra técnico');
 assertTrue(str_contains($dash, 'queue'), 'Dashboard tem filas');
 assertTrue(str_contains($dash, 'admin/export'), 'Dashboard export CSV');
-assertTrue(str_contains($dash, 'metric_criteria'), 'Critérios documentados na UI');
+assertTrue(str_contains($dash, 'dashboard.queue.unassigned'), 'Indicador sem responsável');
+assertTrue(str_contains($dash, 'dashboard.queue.duplicate'), 'Indicador de duplicados');
+assertTrue(!str_contains($dash, 'admin.by_distributor'), 'Card por distribuidor removido');
+assertTrue(!str_contains($dash, 'metric_criteria'), 'Acordeão de critérios removido');
 
 $i18n = (string) file_get_contents($root . '/public/js/i18n.js');
 assertTrue(str_contains($i18n, 'admin.metric.stale'), 'i18n indicador stale');

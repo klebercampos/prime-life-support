@@ -155,6 +155,7 @@ final class ModuleLoader
             'public' => true,
             'distributor' => $role === 'distributor',
             'staff' => $role === 'admin' || $role === 'agent',
+            'operations' => $role === 'admin' || $role === 'agent' || $role === 'finance',
             'admin' => $role === 'admin',
             default => false,
         };

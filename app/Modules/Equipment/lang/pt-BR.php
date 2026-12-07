@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 return [
-    'admin.equipment' => 'Equipamento',
+    'admin.equipment' => 'Histórico de equipamento',
     'equipment.title' => 'Equipamento',
     'equipment.subtitle' => 'Busque pela série, mesmo que seja só uma parte, e veja chamados e RMAs.',
     'equipment.search' => 'Buscar',

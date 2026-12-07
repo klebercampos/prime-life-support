@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Painel da equipe com indicadores clicáveis (sem responsável, meus chamados, parados há N dias, RMA aguardando, novos, possíveis duplicados), filtros na URL, visões pessoais e lista paginada. Chamados `unverified` ficam fora das listas, buscas e indicadores. Quem tem papel `finance` ou `admin` vê os RMAs aguardando recebimento. Migration `202612070300_dashboard_queries` (índices e `dashboard_views`).
+- Teste `tests/test_dashboard.php`.
+
 - Portal público em três passos (contato, equipamento, problema): abertura sem endereço, fax ou conta, pré-preenchimento por QR editável, aviso de duplicidade sem dados do chamado, confirmação de e-mail e acompanhamento só por link. O chamado continua `unverified` até a confirmação.
 - Teste `tests/test_portal.php`.
 

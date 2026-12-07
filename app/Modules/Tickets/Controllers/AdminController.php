@@ -6,7 +6,6 @@ namespace App\Modules\Tickets\Controllers;
 
 use App\Core\AuditLog;
 use App\Helpers\Auth;
-use App\Helpers\DashboardMetrics;
 use App\Helpers\NotificationService;
 use App\Helpers\Visibility;
 use App\Models\AccessToken;
@@ -34,49 +33,11 @@ final class AdminController
 
     public function dashboard(): void
     {
-        $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT, Auth::ROLE_DISTRIBUTOR]);
-
-        if (($authUser['role'] ?? '') === Auth::ROLE_DISTRIBUTOR) {
-            $this->distributorDashboard($authUser);
-            return;
-        }
-
-        $ticketModel = new Ticket($this->db);
-        $orgModel = new Organization($this->db);
-        $filters = $this->parseDashboardFilters($_GET);
-
-        $tickets = $ticketModel->listFiltered(
-            $filters['status'] === 'all' ? null : $filters['status'],
-            $filters['search'] !== '' ? $filters['search'] : null,
-            $filters['advanced']
-        );
-
-        $metrics = (new DashboardMetrics($this->db))->summary($filters['stale_days']);
-        $statusCounts = $ticketModel->countByStatus();
-        $newCount = $ticketModel->countNew();
-        $statuses = Ticket::STATUS_CODES;
-        $staffUsers = (new User($this->db))->listStaff(true);
-        $agents = $this->agentFilterOptions($staffUsers);
-        $distributors = $orgModel->list(Organization::TYPE_DISTRIBUTOR, true);
-        $endCustomers = $orgModel->list(Organization::TYPE_END_CUSTOMER, true);
-        $status = $filters['status'];
-        $search = $filters['search'];
-        $queue = $filters['queue'];
-        $distributorId = $filters['distributor_organization_id'];
-        $customerOrgId = $filters['end_customer_organization_id'];
-        $assignedTo = $filters['assigned_to'];
-        $rmaNumber = $filters['rma_number'];
-        $staleDays = $filters['stale_days'];
-        $flash = flash_get('admin_success');
-        $errors = flash_get('errors', []);
-
-        $pageTitle = 'Painel | ' . ($this->config['app']['name'] ?? 'Prime Life Science');
-        $currentPath = 'admin';
-        $config = $this->config;
-
-        require dirname(__DIR__, 4) . '/views/layout/header.php';
-        require dirname(__DIR__, 2) . '/Dashboard/Views/dashboard.php';
-        require dirname(__DIR__, 4) . '/views/layout/footer.php';
+        (new \App\Modules\Dashboard\Controllers\DashboardController(
+            $this->db,
+            $this->config,
+            $this->auth
+        ))->index();
     }
 
     public function equipment(): void
@@ -103,13 +64,12 @@ final class AdminController
 
     public function export(): void
     {
-        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
-        $filters = $this->parseDashboardFilters($_GET);
-        $ticketModel = new Ticket($this->db);
-        $tickets = $ticketModel->listFiltered(
-            $filters['status'] === 'all' ? null : $filters['status'],
-            $filters['search'] !== '' ? $filters['search'] : null,
-            $filters['advanced']
+        $user = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT, Auth::ROLE_FINANCE]);
+        $filters = \App\Modules\Dashboard\Services\DashboardFilters::fromQuery($_GET);
+        $tickets = (new \App\Modules\Dashboard\Services\TicketListQuery($this->db))->all(
+            $filters,
+            (int) $user['id'],
+            (string) ($user['name'] ?? '')
         );
 
         $filename = 'prime-tickets-' . date('Ymd-His') . '.csv';
@@ -148,41 +108,14 @@ final class AdminController
         exit;
     }
 
-    /**
-     * @param array<string, mixed> $authUser
-     */
-    private function distributorDashboard(array $authUser): void
-    {
-        $orgLinks = (new OrganizationUser($this->db))->listByUser((int) $authUser['id']);
-        $ticketModel = new Ticket($this->db);
-        $tickets = [];
-        foreach ($orgLinks as $link) {
-            if (($link['organization_type'] ?? '') !== Organization::TYPE_DISTRIBUTOR) {
-                continue;
-            }
-            foreach ($ticketModel->listForDistributorOrganization((int) $link['organization_id']) as $row) {
-                $tickets[(int) $row['id']] = $row;
-            }
-        }
-        $tickets = array_values($tickets);
-        $newCount = 0;
-        $statuses = Ticket::STATUS_CODES;
-        $flash = flash_get('admin_success');
-        $errors = flash_get('errors', []);
-        $isDistributorPortal = true;
-
-        $pageTitle = 'Portal Distribuidor | ' . ($this->config['app']['name'] ?? 'Prime Life Science');
-        $currentPath = 'admin';
-        $config = $this->config;
-
-        require dirname(__DIR__, 4) . '/views/layout/header.php';
-        require dirname(__DIR__, 2) . '/Dashboard/Views/dashboard.php';
-        require dirname(__DIR__, 4) . '/views/layout/footer.php';
-    }
-
     public function show(): void
     {
-        $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT, Auth::ROLE_DISTRIBUTOR]);
+        $authUser = $this->auth->requireLogin([
+            Auth::ROLE_ADMIN,
+            Auth::ROLE_AGENT,
+            Auth::ROLE_DISTRIBUTOR,
+            Auth::ROLE_FINANCE,
+        ]);
         $id = (int) ($_GET['id'] ?? 0);
         $ticketModel = new Ticket($this->db);
         $ticket = $id > 0 ? $ticketModel->findById($id) : null;
@@ -924,65 +857,5 @@ final class AdminController
             $names[$legacy] = $legacy;
         }
         return array_values($names);
-    }
-
-    /**
-     * @param array<string, mixed> $get
-     * @return array{
-     *   status: string,
-     *   search: string,
-     *   queue: string,
-     *   distributor_organization_id: int,
-     *   end_customer_organization_id: int,
-     *   assigned_to: string,
-     *   rma_number: string,
-     *   stale_days: int,
-     *   advanced: array<string, mixed>
-     * }
-     */
-    private function parseDashboardFilters(array $get): array
-    {
-        $status = trim((string) ($get['status'] ?? 'all'));
-        if ($status !== 'all' && !TicketStatus::isKnown($status)) {
-            $status = 'all';
-        }
-
-        $queue = trim((string) ($get['queue'] ?? ''));
-        if (!in_array($queue, ['', 'all', 'new', 'rma', 'stale'], true)) {
-            $queue = '';
-        }
-        if ($queue === 'all') {
-            $queue = '';
-        }
-
-        $staleDays = (int) ($get['stale_days'] ?? 7);
-        if ($staleDays < 1) {
-            $staleDays = 7;
-        }
-
-        $assignedTo = trim((string) ($get['assigned_to'] ?? 'all'));
-        $distributorId = (int) ($get['distributor_id'] ?? 0);
-        $customerOrgId = (int) ($get['customer_org_id'] ?? 0);
-        $rmaNumber = trim((string) ($get['rma'] ?? ''));
-        $search = trim((string) ($get['q'] ?? ''));
-
-        return [
-            'status' => $status,
-            'search' => $search,
-            'queue' => $queue,
-            'distributor_organization_id' => $distributorId,
-            'end_customer_organization_id' => $customerOrgId,
-            'assigned_to' => $assignedTo,
-            'rma_number' => $rmaNumber,
-            'stale_days' => $staleDays,
-            'advanced' => [
-                'distributor_organization_id' => $distributorId > 0 ? $distributorId : null,
-                'end_customer_organization_id' => $customerOrgId > 0 ? $customerOrgId : null,
-                'assigned_to' => $assignedTo,
-                'rma_number' => $rmaNumber !== '' ? $rmaNumber : null,
-                'queue' => $queue !== '' ? $queue : null,
-                'stale_days' => $queue === 'stale' ? $staleDays : null,
-            ],
-        ];
     }
 }

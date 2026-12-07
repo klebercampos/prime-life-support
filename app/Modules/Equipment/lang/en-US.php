@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 return [
-    'admin.equipment' => 'Equipment',
+    'admin.equipment' => 'Equipment history',
     'equipment.title' => 'Equipment',
     'equipment.subtitle' => 'Search by serial, including a partial number, and see tickets and RMAs.',
     'equipment.search' => 'Search',

@@ -300,7 +300,7 @@
       'admin.error.assignee': 'Selecione um usuário interno válido.',
       'admin.error.claim_taken': 'Este chamado já foi assumido por outro usuário.',
       'admin.export_csv': 'Exportar CSV',
-      'admin.equipment': 'Histórico equipamento',
+      'admin.equipment': 'Histórico de equipamento',
       'admin.equipment_subtitle': 'Consulte chamados e RMAs pelo número de série.',
       'admin.equipment_tickets': 'Chamados',
       'admin.equipment_rmas': 'RMAs',

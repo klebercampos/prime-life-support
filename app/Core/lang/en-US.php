@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'common.yes' => 'Yes',
     'common.no' => 'No',
+    'nav.main' => 'Main',
     'visibility.internal' => 'Internal note',
     'visibility.all' => 'All participants',
     'dates.relative.now' => 'just now',

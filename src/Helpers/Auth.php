@@ -17,6 +17,7 @@ final class Auth
     public const ROLE_ADMIN = 'admin';
     public const ROLE_AGENT = 'agent';
     public const ROLE_DISTRIBUTOR = 'distributor';
+    public const ROLE_FINANCE = 'finance';
 
     private const SESSION_USER = 'auth_user';
     private const SESSION_LAST = 'auth_last_activity';
