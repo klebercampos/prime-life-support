@@ -266,6 +266,7 @@ final class TicketController
         $tokenModel = new AccessToken($this->db);
 
         if ($accessTokenPlain !== '') {
+            header('Referrer-Policy: no-referrer');
             $tokenRow = $tokenModel->findValid($accessTokenPlain);
             if ($tokenRow === null || empty($tokenRow['ticket_id'])) {
                 $errors['client.error.invite_invalid'] = true;
@@ -283,6 +284,10 @@ final class TicketController
                         $viewer
                     );
                     $tokenModel->markUsed((int) $tokenRow['id']);
+                    // Drop token from the URL after exchanging for a session (keeps invite links working once).
+                    if (empty($_GET['keep_token'])) {
+                        redirect('/?route=ticket/track');
+                    }
                     $allowed = Visibility::allowedForViewer($viewer);
                     $messages = $ticketModel->getMessages((int) $ticket['id'], false, $allowed);
                     $attachments = $ticketModel->getAttachments((int) $ticket['id'], $allowed);
@@ -301,6 +306,24 @@ final class TicketController
                 $messages = $ticketModel->getMessages((int) $ticket['id'], false, $allowed);
                 $attachments = $ticketModel->getAttachments((int) $ticket['id'], $allowed);
                 $events = $eventModel->listByTicket((int) $ticket['id'], $allowed);
+            }
+        } elseif (!empty($_SESSION['ticket_access']) && is_array($_SESSION['ticket_access'])) {
+            // Resume a valid participant session after invite token exchange.
+            foreach ($_SESSION['ticket_access'] as $tid => $meta) {
+                $tid = (int) $tid;
+                $viewer = ticket_access_viewer($tid);
+                if ($viewer === null) {
+                    continue;
+                }
+                $ticket = $ticketModel->findById($tid);
+                if ($ticket === null) {
+                    continue;
+                }
+                $allowed = Visibility::allowedForViewer($viewer);
+                $messages = $ticketModel->getMessages($tid, false, $allowed);
+                $attachments = $ticketModel->getAttachments($tid, $allowed);
+                $events = $eventModel->listByTicket($tid, $allowed);
+                break;
             }
         }
 
@@ -588,6 +611,11 @@ final class TicketController
                 $errors['client.error.upload_size'] = true;
             }
 
+            if ($this->isDangerousUploadName($file['name'])) {
+                $errors['client.error.upload_type'] = true;
+                continue;
+            }
+
             $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
             if (!in_array($ext, self::ALLOWED_EXTENSIONS, true)) {
                 $errors['client.error.upload_type'] = true;
@@ -601,6 +629,24 @@ final class TicketController
         }
 
         return $errors;
+    }
+
+    private function isDangerousUploadName(string $name): bool
+    {
+        $name = strtolower(trim($name));
+        if ($name === '' || str_contains($name, "\0")) {
+            return true;
+        }
+        // Reject executable / script suffixes anywhere in the name.
+        if (preg_match('/\.(php\d*|phtml|phar|cgi|exe|js|shtml)(\.|$)/i', $name) === 1) {
+            return true;
+        }
+        // Reject double extensions (e.g. invoice.pdf.jpg, shell.php.jpg).
+        $parts = explode('.', $name);
+        if (count($parts) > 2) {
+            return true;
+        }
+        return false;
     }
 
     /**

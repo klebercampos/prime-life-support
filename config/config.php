@@ -75,7 +75,8 @@ return [
         'name' => env('APP_NAME', 'Prime Life Science Support'),
         'url' => env('APP_URL', 'http://prime-support.test'),
         'env' => env('APP_ENV', 'local'),
-        'debug' => (bool) env('APP_DEBUG', true),
+        'debug' => (bool) env('APP_DEBUG', false),
+
         'locale' => env('APP_LOCALE', 'pt-BR'),
         'root_path' => $rootPath,
     ],
@@ -124,9 +125,13 @@ return [
     ],
     'security' => [
         'session_lifetime' => (int) env('SESSION_LIFETIME', 7200),
+        // auto | true | false — auto follows HTTPS / X-Forwarded-Proto
+        'session_secure' => env('SESSION_SECURE', 'auto'),
         'login_max_attempts' => (int) env('LOGIN_MAX_ATTEMPTS', 5),
         'login_window_seconds' => (int) env('LOGIN_WINDOW_SECONDS', 900),
+        'password_reset_ttl' => (int) env('PASSWORD_RESET_TTL', 1800),
         'ticket_access_ttl' => (int) env('TICKET_ACCESS_TTL', 14400),
         'invite_ttl' => (int) env('INVITE_TTL', 2592000),
     ],
 ];
+

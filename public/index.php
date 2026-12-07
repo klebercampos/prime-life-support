@@ -63,10 +63,6 @@ switch ($route) {
                 <strong data-i18n="nav.track_ticket">Acompanhar Chamado</strong>
                 <span data-i18n="client.track_subtitle">Informe o protocolo e o e-mail para consultar o status.</span>
             </a>
-            <a class="feature-card" href="<?= $auth->check() ? '/?route=admin' : '/?route=auth/login' ?>">
-                <strong data-i18n="nav.admin">Painel Prime Life</strong>
-                <span data-i18n="admin.dashboard_subtitle">Gestão de tickets e alertas da equipe Prime Life Science.</span>
-            </a>
         </section>
         <?php
         require dirname(__DIR__) . '/views/layout/footer.php';
@@ -115,6 +111,30 @@ switch ($route) {
 
     case 'auth/logout':
         $authController->logout();
+        break;
+
+    case 'auth/forgot':
+        if ($method === 'POST') {
+            $authController->forgot();
+        } else {
+            $authController->forgotForm();
+        }
+        break;
+
+    case 'auth/reset':
+        if ($method === 'POST') {
+            $authController->reset();
+        } else {
+            $authController->resetForm();
+        }
+        break;
+
+    case 'auth/password/change':
+        if ($method === 'POST') {
+            $authController->changePassword();
+        } else {
+            $authController->changePasswordForm();
+        }
         break;
 
     case 'admin':

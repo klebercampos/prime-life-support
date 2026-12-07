@@ -93,6 +93,12 @@ $adminPass = (string) env('ADMIN_SEED_PASSWORD', 'ChangeMe-Prime-2026!');
 $admin = $userModel->findByEmail($adminEmail);
 assertTrue($admin !== null, 'Admin seed existe');
 assertTrue(($admin['role'] ?? '') === 'admin', 'Seed é admin');
+if ($admin !== null && !password_verify($adminPass, (string) $admin['password_hash'])) {
+    // Local DBs may still use the historical default seed password.
+    if (password_verify(User::DEFAULT_SEED_PASSWORD, (string) $admin['password_hash'])) {
+        $adminPass = User::DEFAULT_SEED_PASSWORD;
+    }
+}
 
 $bad = $auth->attempt($adminEmail, 'senha-errada-xyz', '127.0.0.1');
 assertTrue(empty($bad['ok']), 'Login inválido rejeitado');

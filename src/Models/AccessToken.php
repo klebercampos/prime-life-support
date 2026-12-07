@@ -12,6 +12,7 @@ final class AccessToken
     public const PURPOSE_TICKET_ACCESS = 'ticket_access';
     public const PURPOSE_FILE_DOWNLOAD = 'file_download';
     public const PURPOSE_INVITE = 'invite';
+    public const PURPOSE_PASSWORD_RESET = 'password_reset';
 
     public function __construct(private readonly PDO $db)
     {
@@ -58,7 +59,12 @@ final class AccessToken
         return ['plain' => $plain, 'id' => (int) $this->db->lastInsertId()];
     }
 
-    public function findValid(string $plainToken, ?string $purpose = null): ?array
+    /**
+     * @param bool $requireUnused When true, used tokens are rejected (password_reset).
+     *                            Invite/ticket_access keep working until expiry for compatibility
+     *                            with already-sent links; callers should still markUsed and prefer session.
+     */
+    public function findValid(string $plainToken, ?string $purpose = null, bool $requireUnused = false): ?array
     {
         $hash = hash('sha256', $plainToken);
         $sql = 'SELECT * FROM access_tokens
@@ -69,6 +75,9 @@ final class AccessToken
         if ($purpose !== null) {
             $sql .= ' AND purpose = :purpose';
             $params['purpose'] = $purpose;
+        }
+        if ($requireUnused) {
+            $sql .= ' AND used_at IS NULL';
         }
         $sql .= ' LIMIT 1';
 
@@ -103,9 +112,25 @@ final class AccessToken
         $stmt->execute(['id' => $id]);
     }
 
+    public function revokeActiveForEmailPurpose(string $email, string $purpose): void
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE access_tokens
+             SET revoked_at = NOW()
+             WHERE email = :email AND purpose = :purpose
+               AND revoked_at IS NULL AND used_at IS NULL AND expires_at > NOW()'
+        );
+        $stmt->execute([
+            'email' => strtolower(trim($email)),
+            'purpose' => $purpose,
+        ]);
+    }
+
     public function markUsed(int $id): void
     {
-        $stmt = $this->db->prepare('UPDATE access_tokens SET used_at = NOW() WHERE id = :id');
+        $stmt = $this->db->prepare(
+            'UPDATE access_tokens SET used_at = NOW() WHERE id = :id AND used_at IS NULL'
+        );
         $stmt->execute(['id' => $id]);
     }
 }

@@ -60,18 +60,16 @@ final class FileController
             }
         }
 
+        // Dedicated file_download tokens only — do not consume invite/ticket_access tokens here.
         if (!$allowed && $token !== '') {
             $tokenModel = new AccessToken($this->db);
-            $row = $tokenModel->findValid($token);
-            if ($row !== null) {
-                $matchesAttachment = (int) ($row['attachment_id'] ?? 0) === $id
-                    || ((int) ($row['ticket_id'] ?? 0) === $ticketId
-                        && in_array(($row['purpose'] ?? ''), ['ticket_access', 'invite'], true));
-                $viewer = (string) ($row['viewer_role'] ?? 'end_customer');
-                if ($matchesAttachment && Visibility::canView($visibility, $viewer)) {
-                    $allowed = true;
-                    $tokenModel->markUsed((int) $row['id']);
-                }
+            $row = $tokenModel->findValid($token, AccessToken::PURPOSE_FILE_DOWNLOAD, true);
+            if ($row !== null
+                && (int) ($row['attachment_id'] ?? 0) === $id
+                && Visibility::canView($visibility, (string) ($row['viewer_role'] ?? 'end_customer'))
+            ) {
+                $allowed = true;
+                $tokenModel->markUsed((int) $row['id']);
             }
         }
 
@@ -95,10 +93,11 @@ final class FileController
 
         $mime = (string) ($attachment['file_type'] ?: 'application/octet-stream');
         $name = (string) $attachment['file_name'];
+        $safeName = preg_replace('/[\r\n"\\\\]/', '_', $name) ?: 'download';
 
         header('Content-Type: ' . $mime);
         header('Content-Length: ' . (string) filesize($path));
-        header('Content-Disposition: attachment; filename="' . rawurlencode($name) . '"');
+        header('Content-Disposition: attachment; filename="' . rawurlencode($safeName) . '"');
         header('X-Content-Type-Options: nosniff');
         header('Cache-Control: private, no-store');
         readfile($path);

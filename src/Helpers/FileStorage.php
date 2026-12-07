@@ -11,6 +11,8 @@ use RuntimeException;
  */
 final class FileStorage
 {
+    private const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf'];
+
     public function __construct(private readonly string $rootPath)
     {
     }
@@ -39,7 +41,10 @@ final class FileStorage
     public function storeTicketFile(int $ticketId, string $tmpPath, string $originalName, bool $isUploaded = true): string
     {
         $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-        $storedName = sprintf('%s_%s.%s', date('YmdHis'), bin2hex(random_bytes(4)), $ext !== '' ? $ext : 'bin');
+        if (!in_array($ext, self::ALLOWED_EXTENSIONS, true)) {
+            $ext = 'bin';
+        }
+        $storedName = bin2hex(random_bytes(16)) . '.' . $ext;
         $destAbs = $this->ticketDir($ticketId) . DIRECTORY_SEPARATOR . $storedName;
         $key = 'ticket_' . $ticketId . '/' . $storedName;
 
@@ -51,7 +56,7 @@ final class FileStorage
         }
 
         if (!$moved) {
-            throw new RuntimeException('Failed to store attachment: ' . $originalName);
+            throw new RuntimeException('Failed to store attachment');
         }
 
         return $key;
@@ -71,7 +76,7 @@ final class FileStorage
     }
 
     /**
-     * Resolve path for legacy public uploads or new private keys.
+     * Resolve path for private keys; legacy public uploads only as temporary fallback.
      */
     public function resolveReadablePath(?string $storageKey, ?string $legacyFilePath): ?string
     {
@@ -83,7 +88,16 @@ final class FileStorage
         }
 
         if ($legacyFilePath) {
-            $legacy = $this->rootPath . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR . ltrim(str_replace(['\\', '..'], ['/', ''], $legacyFilePath), '/');
+            $normalized = ltrim(str_replace(['\\', '..'], ['/', ''], $legacyFilePath), '/');
+            if (str_starts_with($normalized, 'private/')) {
+                $key = substr($normalized, strlen('private/'));
+                $path = $this->absolutePath($key);
+                if (is_file($path)) {
+                    return $path;
+                }
+            }
+            $legacy = $this->rootPath . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR
+                . str_replace('/', DIRECTORY_SEPARATOR, $normalized);
             if (is_file($legacy)) {
                 return $legacy;
             }

@@ -54,7 +54,12 @@ if ($showAppVersion) {
             <?php if ($companyPhone !== ''): ?>
                 <p><a class="site-footer__phone" href="tel:<?= htmlspecialchars($phoneHref, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($companyPhone, ENT_QUOTES, 'UTF-8') ?></a></p>
             <?php endif; ?>
-            <p class="site-footer__fine">&copy; <?= $year ?> <?= htmlspecialchars($copyrightName, ENT_QUOTES, 'UTF-8') ?>. <span data-i18n="footer.rights">Todos os direitos reservados.</span></p>
+            <p class="site-footer__fine">&copy; <?= (int) $year ?> <?= htmlspecialchars($copyrightName, ENT_QUOTES, 'UTF-8') ?>. <span data-i18n="footer.rights">Todos os direitos reservados.</span></p>
+            <?php if (!is_array($authUser)): ?>
+                <p class="site-footer__fine">
+                    <a href="/?route=auth/login" class="site-footer__team-link" data-i18n="footer.team_access">Acesso da equipe</a>
+                </p>
+            <?php endif; ?>
             <?php if ($showAppVersion && $appVersion !== null): ?>
                 <p class="site-footer__fine">
                     <span data-i18n="footer.version">Versão</span>

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Helpers;
 
+use App\Core\AuditLog;
+use App\Core\RateLimiter;
 use App\Models\User;
 use PDO;
 
@@ -18,6 +20,8 @@ final class Auth
 
     private const SESSION_USER = 'auth_user';
     private const SESSION_LAST = 'auth_last_activity';
+    private const RATE_EMAIL_PREFIX = 'login:email:';
+    private const RATE_IP_PREFIX = 'login:ip:';
 
     public function __construct(
         private readonly PDO $db,
@@ -55,6 +59,12 @@ final class Auth
         return $user['role'] ?? null;
     }
 
+    public function mustChangePassword(): bool
+    {
+        $user = $this->user();
+        return is_array($user) && !empty($user['must_change_password']);
+    }
+
     public function isAdmin(): bool
     {
         return $this->role() === self::ROLE_ADMIN;
@@ -90,6 +100,15 @@ final class Auth
             redirect('/?route=admin');
         }
 
+        if (!empty($user['must_change_password'])) {
+            $route = trim((string) ($_GET['route'] ?? ''), '/');
+            $allowed = ['auth/password/change', 'auth/logout'];
+            if (!in_array($route, $allowed, true)) {
+                flash_set('errors', ['auth.error.must_change_password' => true]);
+                redirect('/?route=auth/password/change');
+            }
+        }
+
         return $user;
     }
 
@@ -97,10 +116,28 @@ final class Auth
     {
         $email = strtolower(trim($email));
         $userModel = new User($this->db);
+        $limiter = new RateLimiter($this->db);
+        $audit = new AuditLog($this->db);
+
+        $max = (int) ($this->config['security']['login_max_attempts'] ?? 5);
+        $window = (int) ($this->config['security']['login_window_seconds'] ?? 900);
+        $emailKey = self::RATE_EMAIL_PREFIX . $email;
+        $ipKey = self::RATE_IP_PREFIX . $ip;
 
         if ($this->isRateLimited($email, $ip)) {
             $userModel->recordLoginAttempt($email, $ip, false);
-            return ['ok' => false, 'error' => 'auth.error.rate_limited'];
+            $audit->record(
+                'login_failed',
+                'user',
+                null,
+                null,
+                'rate_limited',
+                null,
+                $email,
+                $ip
+            );
+            // Generic message — do not reveal rate limiting to the client.
+            return ['ok' => false, 'error' => 'auth.error.invalid'];
         }
 
         $user = $userModel->findByEmail($email);
@@ -111,11 +148,49 @@ final class Auth
         $userModel->recordLoginAttempt($email, $ip, $valid);
 
         if (!$valid) {
+            $hitEmail = $limiter->hit($emailKey, $max, $window);
+            $hitIp = $limiter->hit($ipKey, $max * 3, $window);
+            $delay = RateLimiter::progressiveDelaySeconds(
+                max($hitEmail['hits'], (int) floor($hitIp['hits'] / 3))
+            );
+            // Progressive delay only on the web SAPI so CLI tests stay fast.
+            // Cap to 3s to keep the response usable.
+            if (PHP_SAPI !== 'cli' && $delay > 0) {
+                usleep(min(3, $delay) * 1_000_000);
+            }
+            $audit->record(
+                'login_failed',
+                'user',
+                $user !== null ? (string) $user['id'] : null,
+                null,
+                'invalid_credentials',
+                null,
+                $email,
+                $ip
+            );
             return ['ok' => false, 'error' => 'auth.error.invalid'];
         }
 
+        if (password_needs_rehash((string) $user['password_hash'], User::passwordAlgo())) {
+            $userModel->rehashPassword((int) $user['id'], $password);
+            $user = $userModel->findById((int) $user['id']) ?? $user;
+        }
+
+        $limiter->clear($emailKey);
+        $limiter->clear($ipKey);
+
         $this->login($user);
         $userModel->touchLastLogin((int) $user['id']);
+        $audit->record(
+            'login',
+            'user',
+            (string) $user['id'],
+            null,
+            'success',
+            (int) $user['id'],
+            (string) $user['email'],
+            $ip
+        );
 
         return ['ok' => true, 'user' => $this->user()];
     }
@@ -123,7 +198,7 @@ final class Auth
     public function login(array $user): void
     {
         $this->ensureSession();
-        if (!headers_sent()) {
+        if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
             session_regenerate_id(true);
         }
 
@@ -132,6 +207,23 @@ final class Auth
             'name' => (string) $user['name'],
             'email' => (string) $user['email'],
             'role' => (string) $user['role'],
+            'must_change_password' => !empty($user['must_change_password']),
+        ];
+        $_SESSION[self::SESSION_LAST] = time();
+    }
+
+    public function refreshSessionUser(array $user): void
+    {
+        $this->ensureSession();
+        if (empty($_SESSION[self::SESSION_USER]['id'])) {
+            return;
+        }
+        $_SESSION[self::SESSION_USER] = [
+            'id' => (int) $user['id'],
+            'name' => (string) $user['name'],
+            'email' => (string) $user['email'],
+            'role' => (string) $user['role'],
+            'must_change_password' => !empty($user['must_change_password']),
         ];
         $_SESSION[self::SESSION_LAST] = time();
     }
@@ -139,9 +231,24 @@ final class Auth
     public function logout(): void
     {
         $this->ensureSession();
-        unset($_SESSION[self::SESSION_USER], $_SESSION[self::SESSION_LAST]);
-        if (!headers_sent()) {
-            session_regenerate_id(true);
+        $_SESSION = [];
+        if (ini_get('session.use_cookies') && !headers_sent()) {
+            $params = session_get_cookie_params();
+            setcookie(
+                session_name(),
+                '',
+                [
+                    'expires' => time() - 42000,
+                    'path' => $params['path'] ?? '/',
+                    'domain' => $params['domain'] ?? '',
+                    'secure' => (bool) ($params['secure'] ?? false),
+                    'httponly' => (bool) ($params['httponly'] ?? true),
+                    'samesite' => $params['samesite'] ?? 'Lax',
+                ]
+            );
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
         }
     }
 
@@ -149,12 +256,19 @@ final class Auth
     {
         $max = (int) ($this->config['security']['login_max_attempts'] ?? 5);
         $window = (int) ($this->config['security']['login_window_seconds'] ?? 900);
-        $userModel = new User($this->db);
+        $limiter = new RateLimiter($this->db);
 
-        $byEmail = $userModel->countRecentFailedAttempts($email, $window);
-        $byIp = $userModel->countRecentFailedAttemptsByIp($ip, $window);
+        $byEmail = $limiter->tooManyAttempts(self::RATE_EMAIL_PREFIX . strtolower(trim($email)), $max, $window);
+        $byIp = $limiter->tooManyAttempts(self::RATE_IP_PREFIX . $ip, $max * 3, $window);
 
-        return $byEmail >= $max || $byIp >= ($max * 3);
+        // Fallback to legacy login_attempts counters
+        if (!$byEmail && !$byIp) {
+            $userModel = new User($this->db);
+            $byEmail = $userModel->countRecentFailedAttempts($email, $window) >= $max;
+            $byIp = $userModel->countRecentFailedAttemptsByIp($ip, $window) >= ($max * 3);
+        }
+
+        return $byEmail || $byIp;
     }
 
     private function enforceTimeout(): void
@@ -167,6 +281,8 @@ final class Auth
         $last = (int) ($_SESSION[self::SESSION_LAST] ?? 0);
         if ($last > 0 && (time() - $last) > $lifetime) {
             $this->logout();
+            // Restart a clean session for flash messages after destroy
+            $this->ensureSession();
             flash_set('errors', ['auth.error.session_expired' => true]);
             return;
         }
@@ -176,8 +292,24 @@ final class Auth
 
     private function ensureSession(): void
     {
-        if (session_status() !== PHP_SESSION_ACTIVE) {
-            session_start();
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            return;
         }
+        if (headers_sent()) {
+            // CLI tests may echo before logout/re-login; avoid noisy warnings.
+            return;
+        }
+        $secure = function_exists('session_cookie_secure')
+            ? session_cookie_secure($this->config)
+            : false;
+        session_set_cookie_params([
+            'lifetime' => 0,
+            'path' => '/',
+            'secure' => $secure,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+        session_name('pls_session');
+        session_start();
     }
 }

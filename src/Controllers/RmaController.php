@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\AuditLog;
 use App\Helpers\Auth;
 use App\Helpers\Visibility;
 use App\Models\Organization;
@@ -192,6 +193,17 @@ final class RmaController
                 $data['processed_by'],
                 Visibility::ALL_PARTICIPANTS,
                 ['rma_id' => $rmaId, 'rma_number' => $rmaNumber, 'items' => count($items)]
+            );
+
+            (new AuditLog($this->db))->record(
+                'rma_issued',
+                'rma',
+                (string) $rmaId,
+                null,
+                'rma_number=' . $rmaNumber . '; ticket_id=' . $ticketId . '; items=' . count($items),
+                (int) ($authUser['id'] ?? 0),
+                (string) ($authUser['email'] ?? ''),
+                client_ip()
             );
 
             $this->db->commit();

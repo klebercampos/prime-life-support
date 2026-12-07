@@ -6,19 +6,6 @@ declare(strict_types=1);
  * Minimal PSR-4 style autoloader for App\* classes.
  */
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
-    session_set_cookie_params([
-        'lifetime' => 0,
-        'path' => '/',
-        'secure' => $secure,
-        'httponly' => true,
-        'samesite' => 'Lax',
-    ]);
-    session_name('pls_session');
-    session_start();
-}
-
 require_once dirname(__DIR__) . '/app/Core/autoload.php';
 
 if (!function_exists('app_config')) {
@@ -31,6 +18,54 @@ if (!function_exists('app_config')) {
 
         return $config;
     }
+}
+
+if (!function_exists('request_is_https')) {
+    function request_is_https(): bool
+    {
+        if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+            return true;
+        }
+        if ((int) ($_SERVER['SERVER_PORT'] ?? 0) === 443) {
+            return true;
+        }
+        $forwarded = strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+        if ($forwarded !== '') {
+            $first = trim(explode(',', $forwarded)[0]);
+            return $first === 'https';
+        }
+        return false;
+    }
+}
+
+if (!function_exists('session_cookie_secure')) {
+    function session_cookie_secure(?array $config = null): bool
+    {
+        $config ??= function_exists('app_config') ? app_config() : [];
+        $mode = strtolower((string) ($config['security']['session_secure'] ?? 'auto'));
+        return match ($mode) {
+            '1', 'true', 'on', 'yes' => true,
+            '0', 'false', 'off', 'no' => false,
+            default => request_is_https(),
+        };
+    }
+}
+
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    $secure = session_cookie_secure();
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $secure,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_name('pls_session');
+    session_start();
+}
+
+if (PHP_SAPI !== 'cli') {
+    \App\Core\SecurityHeaders::send();
 }
 
 if (!function_exists('e')) {
@@ -111,7 +146,7 @@ if (!function_exists('grant_ticket_access')) {
         int $ttlSeconds = 14400,
         string $viewer = 'end_customer'
     ): void {
-        if (session_status() !== PHP_SESSION_ACTIVE) {
+        if (session_status() !== PHP_SESSION_ACTIVE && !headers_sent()) {
             session_start();
         }
         if (!in_array($viewer, ['end_customer', 'distributor', 'prime'], true)) {
@@ -128,7 +163,7 @@ if (!function_exists('grant_ticket_access')) {
 if (!function_exists('ticket_access_viewer')) {
     function ticket_access_viewer(int $ticketId): ?string
     {
-        if (session_status() !== PHP_SESSION_ACTIVE) {
+        if (session_status() !== PHP_SESSION_ACTIVE && !headers_sent()) {
             session_start();
         }
         $access = $_SESSION['ticket_access'][$ticketId] ?? null;
@@ -146,5 +181,14 @@ if (!function_exists('client_ip')) {
     function client_ip(): string
     {
         return (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+    }
+}
+
+if (!function_exists('redact_secrets')) {
+    function redact_secrets(string $text): string
+    {
+        $text = preg_replace('/([?&]token=)[^&\s]+/i', '$1[redacted]', $text) ?? $text;
+        $text = preg_replace('/\b(password|passwd|secret|authorization)=[^\s&]+/i', '$1=[redacted]', $text) ?? $text;
+        return $text;
     }
 }

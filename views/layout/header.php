@@ -80,8 +80,6 @@ $navCurrent = static function (bool $active): string {
                         <a href="/?route=admin/users" class="<?= $navCurrent($currentPath === 'admin/users') ?>" data-i18n="nav.users">Usuários</a>
                     <?php endif; ?>
                 <?php endif; ?>
-            <?php else: ?>
-                <a href="/?route=auth/login" class="<?= $navCurrent($currentPath === 'auth/login') ?>" data-i18n="nav.login">Login</a>
             <?php endif; ?>
         </nav>
 
@@ -94,7 +92,10 @@ $navCurrent = static function (bool $active): string {
                 <span data-i18n="lang.en">English (US)</span>
             </button>
             <?php if (is_array($authUser)): ?>
-                <a href="/?route=auth/logout" class="lang-btn" data-i18n="nav.logout">Sair</a>
+                <form method="post" action="/?route=auth/logout" class="inline">
+                    <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+                    <button type="submit" class="lang-btn" data-i18n="nav.logout">Sair</button>
+                </form>
             <?php endif; ?>
         </div>
     </div>

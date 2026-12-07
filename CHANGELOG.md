@@ -9,15 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Endurecimento de segurança (seção 10): `App\Core\RateLimiter`, `App\Core\AuditLog`, `App\Core\SecurityHeaders`, recuperação de senha, troca obrigatória da senha padrão `Prime123`, migration `202612062100_security_hardening` (`rate_limits`, `audit_log`, `must_change_password`, migração de anexos legados).
+- Documentação operacional de segurança em `docs/SEGURANCA.md` (código vs. infraestrutura).
+- Teste automatizado `tests/test_security_hardening.php`.
 - Migrations versionadas (`php scripts/migrate.php up|down|status`, opção `--pretend`) com tabela `schema_migrations`. A baseline é carimbada em bancos já existentes, sem recriar tabelas. `down` desfaz só o último lote; a baseline não é reversível e não apaga dados.
 - Tabela `settings` (`key`, `value`, `updated_at`) e helper `App\Core\Settings::get/set` para configurações e feature flags.
 - Snapshot somente leitura `database/schema.snapshot.sql`, gerado por `scripts/schema_snapshot.php`.
 
 ### Changed
 
+- Sessão com cookie Secure só em HTTPS/`X-Forwarded-Proto` ou `SESSION_SECURE`; logout invalida a sessão (POST+CSRF); login com Argon2id/bcrypt+rehash, rate limit e erro genérico.
+- Upload rejeita `.php` e extensão dupla; anexos só em `storage/private` e download autenticado.
+- Menu público sem “Login”; “Acesso da equipe” no rodapé; headers CSP / X-Frame-Options / Referrer-Policy / nosniff.
 - O banco passa a ser somente MySQL 8. Suporte a SQLite removido de configuração, conexão, scripts de backup/restore e documentação operacional.
 - Colunas ENUM são alargadas para `VARCHAR(64)` na migration de expand, sem apagar colunas nem linhas. Os valores permitidos ficam em `App\Core\ValueSet` e são validados na gravação.
 - `schema.sql` deixa de ser a fonte de verdade do schema.
+- `APP_DEBUG` passa a default `false` no `.env.example`.
 
 ## [1.0.0-baseline] — 2026-12-06
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\AuditLog;
 use App\Helpers\Auth;
 use App\Helpers\DashboardMetrics;
 use App\Helpers\Mailer;
@@ -300,6 +301,17 @@ final class AdminController
                     ]
                 );
 
+                (new AuditLog($this->db))->record(
+                    'assignment',
+                    'ticket',
+                    (string) $id,
+                    $prevUserId !== null ? 'user_id=' . $prevUserId : 'unassigned',
+                    'user_id=' . $userId . '; name=' . $assignee['name'],
+                    (int) ($authUser['id'] ?? 0),
+                    (string) ($authUser['email'] ?? ''),
+                    client_ip()
+                );
+
                 if ($prevUserId !== $userId) {
                     $fresh = $ticketModel->findById($id) ?? $ticket;
                     $locale = ($_COOKIE['pls_lang'] ?? 'pt-BR') === 'en-US' ? 'en-US' : 'pt-BR';
@@ -594,6 +606,17 @@ final class AdminController
                         ? (int) ($authUser['id'] ?? 0)
                         : null,
                 ]
+            );
+
+            (new AuditLog($this->db))->record(
+                'status_changed',
+                'ticket',
+                (string) $id,
+                $prevStatus,
+                $status,
+                (int) ($authUser['id'] ?? 0),
+                (string) ($authUser['email'] ?? ''),
+                client_ip()
             );
 
             $fresh = $ticketModel->findById($id) ?? $ticket;

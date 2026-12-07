@@ -137,7 +137,7 @@ try {
 
     $pretend = new Migrator($pdo, $root);
     $preview = $pretend->up(true);
-    assertTrue(count($preview) === 3, 'Pretend lista as 3 migrations');
+    assertTrue(count($preview) === 4, 'Pretend lista as 4 migrations');
     assertTrue($preview[0]['action'] === 'pretend', 'Pretend executaria a baseline em banco vazio');
     assertTrue(!tableExists($pdo, 'customers'), 'Pretend não cria tabelas');
     assertTrue(!tableExists($pdo, 'schema_migrations'), 'Pretend não cria schema_migrations');
@@ -145,13 +145,18 @@ try {
     assertTrue(str_contains($previewSql, 'CREATE TABLE IF NOT EXISTS `customers`'), 'Pretend imprime o CREATE da baseline');
     assertTrue(str_contains($previewSql, 'CREATE TABLE IF NOT EXISTS settings'), 'Pretend imprime settings');
     assertTrue(str_contains($previewSql, 'ALTER TABLE `tickets` MODIFY `status` VARCHAR(64)'), 'Pretend imprime o expand de status');
+    assertTrue(str_contains($previewSql, 'rate_limits') || str_contains($previewSql, 'audit_log'), 'Pretend imprime security hardening');
 
     $migrator = new Migrator($pdo, $root);
     $applied = $migrator->up();
-    assertTrue(count($applied) === 3, 'up em banco novo aplica 3 migrations');
+    assertTrue(count($applied) === 4, 'up em banco novo aplica 4 migrations');
     assertTrue($applied[0]['action'] === 'executed' && $applied[0]['batch'] === 1, 'Baseline executada no lote 1');
-    assertTrue($applied[1]['batch'] === 2 && $applied[2]['batch'] === 2, 'Settings e expand compartilham o lote 2');
+    assertTrue(
+        $applied[1]['batch'] === 2 && $applied[2]['batch'] === 2 && $applied[3]['batch'] === 2,
+        'Settings, expand e security compartilham o lote 2'
+    );
     assertTrue(tableExists($pdo, 'tickets') && tableExists($pdo, 'settings') && tableExists($pdo, 'schema_migrations'), 'up cria o schema, settings e o controle');
+    assertTrue(tableExists($pdo, 'rate_limits') && tableExists($pdo, 'audit_log'), 'up cria rate_limits e audit_log');
     assertTrue(dataType($pdo, 'tickets', 'status') === 'varchar', 'status do ticket virou VARCHAR');
     assertTrue(dataType($pdo, 'users', 'role') === 'varchar', 'papel do usuário virou VARCHAR');
     assertTrue(dataType($pdo, 'customers', 'company_name') === 'varchar', 'Coluna que já era VARCHAR permanece');
@@ -165,7 +170,7 @@ try {
 
     $again = $migrator->up();
     assertTrue($again === [], 'Segundo up é idempotente');
-    assertTrue((int) scalar($pdo, 'SELECT COUNT(*) FROM schema_migrations') === 3, 'Idempotência não duplica schema_migrations');
+    assertTrue((int) scalar($pdo, 'SELECT COUNT(*) FROM schema_migrations') === 4, 'Idempotência não duplica schema_migrations');
 
     $pdo->exec(
         "INSERT INTO customers (company_name, contact_person, email, phone, address, city, state, zip_code)
@@ -229,7 +234,7 @@ try {
     assertTrue(scalar($pdo, "SELECT company_name FROM customers WHERE id = {$customerId}") === 'Baseline Co', 'Dados da baseline seguem após o segundo down');
 
     $reapplied = $migrator->up();
-    assertTrue(count($reapplied) === 2 && $reapplied[0]['batch'] === 2, 'Novo up reaplica só o lote posterior à baseline');
+    assertTrue(count($reapplied) === 3 && $reapplied[0]['batch'] === 2, 'Novo up reaplica só o lote posterior à baseline');
     assertTrue(dataType($pdo, 'tickets', 'status') === 'varchar', 'Reaplicar volta o status para VARCHAR');
     assertTrue(scalar($pdo, "SELECT status FROM tickets WHERE protocol = 'MIG-KEEP-1'") === 'Em Análise', 'Reaplicar não perde o status');
     assertTrue(Settings::get('module.rma.enabled', '0') === '0', 'A flag removida no down não volta sozinha');

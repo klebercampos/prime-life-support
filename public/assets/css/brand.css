@@ -590,6 +590,19 @@ h1.page-head {
   font-size: 0.82rem !important;
 }
 
+.site-footer__team-link {
+  color: var(--pls-muted) !important;
+  font-size: 0.78rem !important;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  opacity: 0.85;
+}
+
+.site-footer__team-link:hover {
+  color: var(--pls-ink) !important;
+  opacity: 1;
+}
+
 .empty-state {
   padding: 2rem 1rem;
   text-align: center;

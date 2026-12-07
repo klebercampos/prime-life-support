@@ -121,6 +121,48 @@ final class Mailer
     }
 
     /**
+     * Password reset e-mail. Caller must not log the raw token.
+     *
+     * @return array{ok: bool, mode: string, path?: string, error?: string}
+     */
+    public function sendPasswordReset(
+        string $toEmail,
+        string $name,
+        string $resetUrl,
+        string $locale = 'pt-BR'
+    ): array {
+        if ($locale === 'en-US') {
+            $subject = 'Password reset — Prime Life Science Support';
+            $bodyHtml = $this->buildHtml(
+                'Password reset',
+                [
+                    'Hello ' . htmlspecialchars($name, ENT_QUOTES, 'UTF-8') . ',',
+                    'We received a request to reset your team password.',
+                    'Use the link below (single use, short expiry):',
+                    '<a href="' . htmlspecialchars($resetUrl, ENT_QUOTES, 'UTF-8') . '">'
+                    . htmlspecialchars($resetUrl, ENT_QUOTES, 'UTF-8') . '</a>',
+                    'If you did not request this, ignore this message.',
+                ]
+            );
+        } else {
+            $subject = 'Redefinição de senha — Prime Life Science Support';
+            $bodyHtml = $this->buildHtml(
+                'Redefinição de senha',
+                [
+                    'Olá ' . htmlspecialchars($name, ENT_QUOTES, 'UTF-8') . ',',
+                    'Recebemos um pedido para redefinir a senha da equipe.',
+                    'Use o link abaixo (uso único, validade curta):',
+                    '<a href="' . htmlspecialchars($resetUrl, ENT_QUOTES, 'UTF-8') . '">'
+                    . htmlspecialchars($resetUrl, ENT_QUOTES, 'UTF-8') . '</a>',
+                    'Se você não solicitou isso, ignore esta mensagem.',
+                ]
+            );
+        }
+
+        return $this->send($toEmail, $subject, $bodyHtml);
+    }
+
+    /**
      * Invite / access link e-mail (token-based tracking, no email in URL).
      *
      * @param array<string, mixed> $ticket
@@ -272,14 +314,21 @@ final class Mailer
         $safeTo = preg_replace('/[^a-zA-Z0-9._-]+/', '_', $to) ?: 'recipient';
         $path = $dir . DIRECTORY_SEPARATOR . "{$stamp}_{$safeTo}.eml.txt";
 
+        $redact = static function (string $value): string {
+            if (function_exists('redact_secrets')) {
+                return redact_secrets($value);
+            }
+            return preg_replace('/([?&]token=)[^&\s]+/i', '$1[redacted]', $value) ?? $value;
+        };
+
         $content = [
             'logged_at' => date('c'),
             'mode' => 'local_log',
             'from' => "{$fromName} <{$fromAddress}>",
             'to' => $to,
-            'subject' => $subject,
-            'text' => $bodyText,
-            'html' => $bodyHtml,
+            'subject' => $redact($subject),
+            'text' => $redact($bodyText),
+            'html' => $redact($bodyHtml),
         ];
 
         file_put_contents($path, json_encode($content, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
@@ -287,7 +336,7 @@ final class Mailer
         $index = $dir . DIRECTORY_SEPARATOR . 'mail.log';
         file_put_contents(
             $index,
-            sprintf("[%s] TO=%s SUBJECT=%s FILE=%s\n", date('c'), $to, $subject, basename($path)),
+            sprintf("[%s] TO=%s SUBJECT=%s FILE=%s\n", date('c'), $to, $redact($subject), basename($path)),
             FILE_APPEND
         );
 
