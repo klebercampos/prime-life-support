@@ -19,6 +19,10 @@ return static function (Router $router, Container $container): void {
     $download = static function () use ($files): void {
         $files()->download();
     };
+    $view = static function () use ($files): void {
+        $files()->view();
+    };
     $router->map('GET', 'file/download', $download);
     $router->map('POST', 'file/download', $download);
+    $router->map('GET', 'file/view', $view);
 };

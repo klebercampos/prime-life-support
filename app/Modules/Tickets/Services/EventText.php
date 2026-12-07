@@ -38,6 +38,10 @@ final class EventText
             $reason = trim((string) ($params['close_reason'] ?? ''));
             $params['reason_suffix'] = $reason !== '' ? ' (' . $this->reasonLabel($reason) . ')' : '';
         }
+        if (!isset($params['comment_suffix'])) {
+            $comment = trim(str_replace(['{', '}'], '', (string) ($params['comment'] ?? '')));
+            $params['comment_suffix'] = $comment !== '' ? ' — ' . $comment : '';
+        }
         if ($key !== '' && $this->lang !== null && $this->lang->has($key, $locale)) {
             return $this->fill($this->lang->get($key, $locale), $params);
         }

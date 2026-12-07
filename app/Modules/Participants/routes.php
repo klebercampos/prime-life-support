@@ -20,6 +20,7 @@ return static function (Router $router, Container $container): void {
         'admin/participant/add' => 'addParticipant',
         'admin/participant/remove' => 'removeParticipant',
         'admin/invite' => 'createInvite',
+        'admin/invite/resend' => 'resendInvite',
         'admin/invite/revoke' => 'revokeInvite',
     ];
     foreach ($post as $route => $method) {

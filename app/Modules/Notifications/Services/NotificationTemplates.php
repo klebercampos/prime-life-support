@@ -199,6 +199,39 @@ final class NotificationTemplates
      * @param array<string, mixed> $ticket
      * @return array{subject: string, body_html: string, body_text: string}
      */
+    public function mergedTicket(string $sourceProtocol, string $targetProtocol, string $locale = 'pt-BR'): array
+    {
+        $sourceProtocol = htmlspecialchars($sourceProtocol, ENT_QUOTES, 'UTF-8');
+        $targetProtocol = htmlspecialchars($targetProtocol, ENT_QUOTES, 'UTF-8');
+        $track = rtrim($this->appUrl, '/') . '/?route=ticket/track';
+        $link = '<a href="' . htmlspecialchars($track, ENT_QUOTES, 'UTF-8') . '">'
+            . htmlspecialchars($track, ENT_QUOTES, 'UTF-8') . '</a>';
+        if ($locale === 'en-US') {
+            $subject = "Follow request {$targetProtocol}";
+            $lines = [
+                "Request <strong>{$sourceProtocol}</strong> was combined into <strong>{$targetProtocol}</strong>.",
+                "Use <strong>{$targetProtocol}</strong> to follow the conversation.",
+                $link,
+            ];
+            $title = 'Request combined';
+        } else {
+            $subject = "Acompanhe o chamado {$targetProtocol}";
+            $lines = [
+                "O chamado <strong>{$sourceProtocol}</strong> foi reunido ao chamado <strong>{$targetProtocol}</strong>.",
+                "Use o protocolo <strong>{$targetProtocol}</strong> para acompanhar.",
+                $link,
+            ];
+            $title = 'Chamados reunidos';
+        }
+        $html = $this->mailer->buildHtml($title, $lines);
+
+        return ['subject' => $subject, 'body_html' => $html, 'body_text' => trim(html_entity_decode(strip_tags($html)))];
+    }
+
+    /**
+     * @param array<string, mixed> $ticket
+     * @return array{subject: string, body_html: string, body_text: string}
+     */
     public function newMessage(array $ticket, string $preview, string $locale = 'pt-BR'): array
     {
         $protocol = (string) ($ticket['protocol'] ?? '');

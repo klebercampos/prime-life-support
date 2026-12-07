@@ -29,6 +29,7 @@ return [
         'ticket.status_changed' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onStatusChanged'],
         'ticket.assigned' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onAssigned'],
         'message.created' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onMessageCreated'],
+        'ticket.merged' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onMerged'],
         'attachment.added' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onAttachmentAdded'],
         'participant.invited' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onParticipantInvited'],
         'rma.issued' => [\App\Modules\Notifications\Listeners\DomainListener::class, 'onRmaIssued'],

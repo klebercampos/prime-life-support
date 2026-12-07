@@ -122,10 +122,12 @@ final class Ticket
                     c.company_name, c.account_number, c.contact_person, c.email, c.phone,
                     c.address, c.city, c.state, c.zip_code, c.fax,
                     p.product_name, p.brand, p.model, p.item_number, p.serial_number,
-                    p.purchase_date, p.purchase_origin
+                    p.purchase_date, p.purchase_origin,
+                    eq_item.item_number AS equipment_item_number
              FROM tickets t
              INNER JOIN customers c ON c.id = t.customer_id
              INNER JOIN products p ON p.id = t.product_id
+             LEFT JOIN equipment eq_item ON eq_item.id = t.equipment_id
              WHERE t.protocol = :protocol
              LIMIT 1'
         );
@@ -156,10 +158,12 @@ final class Ticket
                     c.company_name, c.account_number, c.contact_person, c.email, c.phone,
                     c.address, c.city, c.state, c.zip_code, c.fax,
                     p.product_name, p.brand, p.model, p.item_number, p.serial_number,
-                    p.purchase_date, p.purchase_origin
+                    p.purchase_date, p.purchase_origin,
+                    eq_item.item_number AS equipment_item_number
              FROM tickets t
              INNER JOIN customers c ON c.id = t.customer_id
              INNER JOIN products p ON p.id = t.product_id
+             LEFT JOIN equipment eq_item ON eq_item.id = t.equipment_id
              WHERE t.id = :id
              LIMIT 1'
         );
@@ -385,7 +389,8 @@ final class Ticket
             $parsed['code'],
             is_string($reason) ? $reason : null,
             isset($actor['type']) ? (string) $actor['type'] : null,
-            isset($actor['name']) ? (string) $actor['name'] : null
+            isset($actor['name']) ? (string) $actor['name'] : null,
+            isset($actor['comment']) ? (string) $actor['comment'] : null
         );
 
         return true;
@@ -787,6 +792,218 @@ final class Ticket
                AND NOT EXISTS (SELECT 1 FROM tickets WHERE product_id = :id2)'
         );
         $stmt->execute(['id' => $productId, 'id2' => $productId]);
+    }
+
+    /**
+     * Product item number, then the equipment record when the product copy is empty.
+     * Quantity and line number are never used.
+     *
+     * @param array<string, mixed> $ticket
+     */
+    public static function itemNumber(array $ticket): string
+    {
+        $product = $ticket['item_number'] ?? null;
+        $product = is_string($product) ? trim($product) : '';
+        if ($product !== '') {
+            return $product;
+        }
+        $equipment = $ticket['equipment_item_number'] ?? null;
+
+        return is_string($equipment) ? trim($equipment) : '';
+    }
+
+    /**
+     * @param list<int> $ids
+     * @return array<int, string>
+     */
+    public function protocolsByIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if ($ids === []) {
+            return [];
+        }
+        $placeholders = [];
+        $params = [];
+        foreach ($ids as $index => $id) {
+            $key = 'p' . $index;
+            $placeholders[] = ':' . $key;
+            $params[$key] = $id;
+        }
+        $stmt = $this->db->prepare(
+            'SELECT id, protocol FROM tickets WHERE id IN (' . implode(',', $placeholders) . ')'
+        );
+        $stmt->execute($params);
+        $out = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $out[(int) $row['id']] = (string) $row['protocol'];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return list<array{id: int, protocol: string}>
+     */
+    public function listMergedSources(int $targetId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, protocol FROM tickets WHERE merged_into_ticket_id = :id ORDER BY id ASC'
+        );
+        $stmt->execute(['id' => $targetId]);
+        $out = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $out[] = ['id' => (int) $row['id'], 'protocol' => (string) $row['protocol']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function messageIds(int $ticketId): array
+    {
+        return $this->idsOn('ticket_messages', $ticketId);
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function attachmentIds(int $ticketId): array
+    {
+        return $this->idsOn('ticket_attachments', $ticketId);
+    }
+
+    public function relocateMessages(int $sourceId, int $targetId): void
+    {
+        $this->relocate('ticket_messages', $sourceId, $targetId);
+    }
+
+    public function relocateAttachments(int $sourceId, int $targetId): void
+    {
+        $this->relocate('ticket_attachments', $sourceId, $targetId);
+    }
+
+    public function restoreMessage(int $id, int $homeId): void
+    {
+        $this->restoreRow('ticket_messages', $id, $homeId);
+    }
+
+    public function restoreAttachment(int $id, int $homeId): void
+    {
+        $this->restoreRow('ticket_attachments', $id, $homeId);
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function idsFromOrigin(string $table, int $originId, int $currentTicketId): array
+    {
+        if (!in_array($table, ['ticket_messages', 'ticket_attachments'], true)) {
+            return [];
+        }
+        $stmt = $this->db->prepare(
+            'SELECT id FROM ' . $table . '
+             WHERE ticket_id = :current AND origin_ticket_id = :origin
+             ORDER BY id ASC'
+        );
+        $stmt->execute(['current' => $currentTicketId, 'origin' => $originId]);
+        $ids = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $ids[] = (int) $row['id'];
+        }
+
+        return $ids;
+    }
+
+    public function markMergedInto(int $sourceId, int $targetId): void
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE tickets SET merged_into_ticket_id = :target, updated_at = CURRENT_TIMESTAMP WHERE id = :id'
+        );
+        $stmt->execute(['target' => $targetId, 'id' => $sourceId]);
+    }
+
+    public function restoreClosure(int $ticketId, string $code, ?string $reason): void
+    {
+        $legacy = TicketStatus::legacyFromCode($code, $reason);
+        $closed = $code === TicketStatus::CLOSED;
+        $stmt = $this->db->prepare(
+            'UPDATE tickets SET
+                status = :status,
+                status_code = :status_code,
+                close_reason = :close_reason,
+                merged_into_ticket_id = NULL,
+                closed_at = CASE WHEN :closed = 1 THEN closed_at ELSE NULL END,
+                closed_by_user_id = CASE WHEN :closed_by = 1 THEN closed_by_user_id ELSE NULL END,
+                closed_by_name = CASE WHEN :closed_name = 1 THEN closed_by_name ELSE NULL END,
+                updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id'
+        );
+        $flag = $closed ? 1 : 0;
+        $stmt->execute([
+            'status' => $legacy,
+            'status_code' => $code,
+            'close_reason' => $closed ? $reason : null,
+            'closed' => $flag,
+            'closed_by' => $flag,
+            'closed_name' => $flag,
+            'id' => $ticketId,
+        ]);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function idsOn(string $table, int $ticketId): array
+    {
+        if (!in_array($table, ['ticket_messages', 'ticket_attachments'], true)) {
+            return [];
+        }
+        $stmt = $this->db->prepare('SELECT id FROM ' . $table . ' WHERE ticket_id = :ticket_id ORDER BY id ASC');
+        $stmt->execute(['ticket_id' => $ticketId]);
+        $ids = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $ids[] = (int) $row['id'];
+        }
+
+        return $ids;
+    }
+
+    private function relocate(string $table, int $sourceId, int $targetId): void
+    {
+        if (!in_array($table, ['ticket_messages', 'ticket_attachments'], true)) {
+            return;
+        }
+        $stmt = $this->db->prepare(
+            'UPDATE ' . $table . '
+             SET ticket_id = :target,
+                 origin_ticket_id = IFNULL(origin_ticket_id, :origin)
+             WHERE ticket_id = :source'
+        );
+        $stmt->execute([
+            'target' => $targetId,
+            'origin' => $sourceId,
+            'source' => $sourceId,
+        ]);
+    }
+
+    private function restoreRow(string $table, int $id, int $homeId): void
+    {
+        if (!in_array($table, ['ticket_messages', 'ticket_attachments'], true)) {
+            return;
+        }
+        $stmt = $this->db->prepare(
+            'UPDATE ' . $table . '
+             SET ticket_id = :home,
+                 origin_ticket_id = CASE WHEN origin_ticket_id = :origin THEN NULL ELSE origin_ticket_id END
+             WHERE id = :id'
+        );
+        $stmt->execute([
+            'home' => $homeId,
+            'origin' => $homeId,
+            'id' => $id,
+        ]);
     }
 
     public function deleteCustomerIfOrphan(int $customerId): void

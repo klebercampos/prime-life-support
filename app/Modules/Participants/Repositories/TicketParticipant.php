@@ -283,6 +283,72 @@ final class TicketParticipant
         return $ids;
     }
 
+    /**
+     * @return list<int>
+     */
+    public function idsOnTicket(int $ticketId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id FROM ticket_participants WHERE ticket_id = :ticket_id ORDER BY id ASC'
+        );
+        $stmt->execute(['ticket_id' => $ticketId]);
+        $ids = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $ids[] = (int) $row['id'];
+        }
+
+        return $ids;
+    }
+
+    public function relocate(int $id, int $targetTicketId, int $originTicketId): void
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE ticket_participants
+             SET ticket_id = :target,
+                 origin_ticket_id = IFNULL(origin_ticket_id, :origin)
+             WHERE id = :id'
+        );
+        $stmt->execute([
+            'target' => $targetTicketId,
+            'origin' => $originTicketId,
+            'id' => $id,
+        ]);
+    }
+
+    public function restore(int $id, int $homeTicketId): void
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE ticket_participants
+             SET ticket_id = :home,
+                 origin_ticket_id = CASE WHEN origin_ticket_id = :origin THEN NULL ELSE origin_ticket_id END
+             WHERE id = :id'
+        );
+        $stmt->execute([
+            'home' => $homeTicketId,
+            'origin' => $homeTicketId,
+            'id' => $id,
+        ]);
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function idsFromOrigin(int $originId, int $currentTicketId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id FROM ticket_participants
+             WHERE ticket_id = :current AND origin_ticket_id = :origin
+             ORDER BY id ASC'
+        );
+        $stmt->execute(['current' => $currentTicketId, 'origin' => $originId]);
+        $ids = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $ids[] = (int) $row['id'];
+        }
+
+        return $ids;
+    }
+
     public function userCanView(int $ticketId, int $userId): bool
     {
         $stmt = $this->db->prepare(

@@ -327,7 +327,13 @@ assertTrue($ticketId > 0 && is_array($staffTicket) && (string) $staffTicket['sta
 $detail = smoke_request($sessionPath, $staffSession, 'GET', 'admin/ticket', ['id' => (string) $ticketId], [], $staff);
 assertTrue($detail['code'] === 200 && $ticketId > 0, 'Detalhe do chamado responde 200');
 assertTrue($ticketId > 0 && str_contains($detail['body'], $protocol), 'Detalhe mostra o protocolo');
-assertTrue($ticketId > 0 && str_contains($detail['body'], 'data-i18n="client.timeline"'), 'Detalhe tem o histórico');
+assertTrue(
+    $ticketId > 0 && (
+        str_contains($detail['body'], 'data-i18n="tickets.tab.activity"')
+        || str_contains($detail['body'], '>Atividade<')
+    ),
+    'Detalhe tem o histórico'
+);
 assertTrue($ticketId > 0 && str_contains($detail['body'], 'Chamado aberto'), 'Histórico registra a abertura');
 
 $rma = smoke_request($sessionPath, $staffSession, 'GET', 'rma/create', ['ticket_id' => (string) $ticketId], [], $staff);

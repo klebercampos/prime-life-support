@@ -8,6 +8,10 @@ use App\Core\AuditLog;
 use App\Helpers\Auth;
 use App\Helpers\NotificationService;
 use App\Helpers\Visibility;
+use App\Modules\Attachments\Services\FileStorage;
+use App\Modules\Notifications\Services\NotificationRecipients;
+use App\Modules\Tickets\Services\TicketMerge;
+use App\Modules\Tickets\Services\TicketStatusMachine;
 use App\Models\AccessToken;
 use App\Models\AppSetting;
 use App\Models\Organization;
@@ -136,41 +140,62 @@ final class AdminController
             $ticket['is_notified'] = 1;
         }
 
+        $role = (string) ($authUser['role'] ?? '');
         $viewer = $isDistributor ? 'distributor' : 'prime';
         $allowed = Visibility::allowedForViewer($viewer);
+        $ticketId = (int) $ticket['id'];
         $messages = $ticketModel->getMessages(
-            (int) $ticket['id'],
+            $ticketId,
             !$isDistributor,
             $isDistributor ? $allowed : null
         );
-        $attachments = $ticketModel->getAttachments(
-            (int) $ticket['id'],
-            $isDistributor ? $allowed : null
+        $attachments = $this->decorateAttachments(
+            $ticketModel->getAttachments($ticketId, $isDistributor ? $allowed : null)
         );
         $events = (new TicketEvent($this->db))->listByTicket(
-            (int) $ticket['id'],
+            $ticketId,
             $isDistributor ? $allowed : null
         );
-        $rmaRecords = (new Rma($this->db))->findByTicketId((int) $ticket['id']);
-        $participants = (new TicketParticipant($this->db))->listByTicket((int) $ticket['id']);
-        $organizations = $isDistributor ? [] : (new Organization($this->db))->list(null, true);
+        $rmaRecords = (new Rma($this->db))->findByTicketId($ticketId);
+        $participants = (new TicketParticipant($this->db))->listByTicket($ticketId);
         $invites = $isDistributor
             ? []
-            : (new AccessToken($this->db))->listByTicket((int) $ticket['id'], AccessToken::PURPOSE_INVITE);
-        $participantRoles = TicketParticipant::ROLES;
-        $statuses = Ticket::STATUS_CODES;
+            : (new AccessToken($this->db))->listByTicket($ticketId, AccessToken::PURPOSE_INVITE);
+        $participantRoles = ['requester', 'end_customer', 'distributor', 'observer'];
         $staffUsers = $isDistributor ? [] : (new User($this->db))->listStaff(true);
-        $agents = $this->agentFilterOptions($staffUsers);
-        $visibilityOptions = Visibility::ALL;
+        $canAssign = in_array($role, [Auth::ROLE_ADMIN, Auth::ROLE_AGENT], true);
+        $canStatus = $canAssign;
+        $canMerge = $canAssign;
+        $canIssueRma = $canAssign;
+        $canUndo = $role === Auth::ROLE_ADMIN;
+        $canReply = in_array($role, [Auth::ROLE_ADMIN, Auth::ROLE_AGENT, Auth::ROLE_DISTRIBUTOR], true);
+        $canNote = in_array($role, [Auth::ROLE_ADMIN, Auth::ROLE_AGENT, Auth::ROLE_FINANCE], true);
+        $canClaim = $canAssign && empty($ticket['assigned_to_user_id']);
+        $statusOptions = $canStatus
+            ? (new TicketStatusMachine($this->db))->allowedTargets(TicketStatus::codeOf($ticket))
+            : [];
+        $replyRecipients = $canReply
+            ? (new NotificationRecipients($this->db))->forVisibility(
+                $ticket,
+                Visibility::EVERYONE,
+                (string) ($authUser['email'] ?? '')
+            )
+            : [];
+        $itemNumber = Ticket::itemNumber($ticket);
+        $duplicateTicket = $this->linkedTicket((int) ($ticket['possible_duplicate_of'] ?? 0), $ticketId);
+        $mergedInto = $this->linkedTicket((int) ($ticket['merged_into_ticket_id'] ?? 0), $ticketId);
+        $mergedSources = $ticketModel->listMergedSources($ticketId);
+        $originProtocols = $ticketModel->protocolsByIds($this->originIds($messages, $attachments, $participants));
+        $activeTab = $this->ticketTab((string) ($_GET['tab'] ?? 'conversation'));
+        $openMerge = (string) ($_GET['merge'] ?? '') === '1';
         $flash = flash_get('admin_success');
         $errors = flash_get('errors', []);
-        $newCount = $isDistributor ? 0 : $ticketModel->countNew();
         $isDistributorPortal = $isDistributor;
-        $canClaim = !$isDistributor && empty($ticket['assigned_to_user_id']);
 
         $pageTitle = ($ticket['protocol'] ?? 'Ticket') . ' | ' . ($this->config['app']['name'] ?? 'Prime Life Science');
         $currentPath = 'admin';
         $config = $this->config;
+        $pageScripts = ['/js/ticket-detail.js'];
 
         require dirname(__DIR__, 4) . '/views/layout/header.php';
         require dirname(__DIR__) . '/Views/ticket_detail.php';
@@ -393,7 +418,7 @@ final class AdminController
             );
             flash_set('admin_success', 'participant_removed');
         }
-        redirect('/?route=admin/ticket&id=' . $ticketId);
+        $this->backToTicket($ticketId, 'participants');
     }
 
     public function createInvite(): void
@@ -406,10 +431,11 @@ final class AdminController
 
         $ticketId = (int) ($_POST['ticket_id'] ?? 0);
         $email = strtolower(trim((string) ($_POST['invite_email'] ?? '')));
-        $viewerRole = trim((string) ($_POST['viewer_role'] ?? 'end_customer'));
-        if (!in_array($viewerRole, ['end_customer', 'distributor'], true)) {
-            $viewerRole = 'end_customer';
+        $participantRole = trim((string) ($_POST['participant_role'] ?? $_POST['viewer_role'] ?? 'end_customer'));
+        if (!in_array($participantRole, ['requester', 'end_customer', 'distributor', 'observer'], true)) {
+            $participantRole = 'end_customer';
         }
+        $viewerRole = $participantRole === 'distributor' ? 'distributor' : 'end_customer';
 
         $ticketModel = new Ticket($this->db);
         $ticket = $ticketModel->findById($ticketId);
@@ -418,7 +444,6 @@ final class AdminController
             redirect('/?route=admin/ticket&id=' . $ticketId);
         }
 
-        $participantRole = $viewerRole === 'distributor' ? 'distributor' : 'end_customer';
         $added = (new ParticipantsService($this->db))->addEmail(
             $ticketId,
             $email,
@@ -470,7 +495,29 @@ final class AdminController
         ]);
 
         flash_set('admin_success', 'invite');
-        redirect('/?route=admin/ticket&id=' . $ticketId);
+        $this->backToTicket($ticketId, 'participants');
+    }
+
+    public function resendInvite(): void
+    {
+        $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            flash_set('errors', ['client.error.csrf' => true]);
+            redirect('/?route=admin');
+        }
+
+        $ticketId = (int) ($_POST['ticket_id'] ?? 0);
+        $participantId = (int) ($_POST['participant_id'] ?? 0);
+        $row = $participantId > 0 ? (new ParticipantsService($this->db))->findById($participantId) : null;
+        if ($row === null || (int) ($row['ticket_id'] ?? 0) !== $ticketId) {
+            flash_set('errors', ['admin.error.invite' => true]);
+            $this->backToTicket($ticketId, 'participants');
+        }
+        $email = strtolower(trim((string) ($row['email'] ?? '')));
+        $_POST['invite_email'] = $email;
+        $_POST['participant_role'] = (string) ($row['participant_role'] ?? 'end_customer');
+        $_POST['ticket_id'] = (string) $ticketId;
+        $this->createInvite();
     }
 
     public function revokeInvite(): void
@@ -509,6 +556,9 @@ final class AdminController
         $id = (int) ($_POST['ticket_id'] ?? 0);
         $status = trim((string) ($_POST['status'] ?? ''));
         $closeReason = trim((string) ($_POST['close_reason'] ?? ''));
+        $comment = trim((string) ($_POST['comment'] ?? ''));
+        $participantMessage = trim((string) ($_POST['participant_message'] ?? ''));
+        $sendResolution = !empty($_POST['send_resolution']);
 
         $ticketModel = new Ticket($this->db);
         $ticket = $ticketModel->findById($id);
@@ -518,38 +568,31 @@ final class AdminController
             redirect('/?route=admin');
         }
 
-        if (!TicketStatus::isKnown($status)) {
-            flash_set('errors', ['admin.error.status' => true]);
-            redirect('/?route=admin/ticket&id=' . $id);
+        $machine = new TicketStatusMachine($this->db);
+        $from = TicketStatus::codeOf($ticket);
+        if (!in_array($status, $machine->allowedTargets($from), true) || $status === TicketStatus::UNVERIFIED) {
+            flash_set('errors', ['tickets.error.transition' => true]);
+            $this->backToTicket($id, 'conversation');
         }
-        $parsed = TicketStatus::interpret($status);
-        $code = $parsed['code'];
-        if (!in_array($code, TicketStatus::TEAM_CODES, true)) {
-            flash_set('errors', ['admin.error.status' => true]);
-            redirect('/?route=admin/ticket&id=' . $id);
-        }
+        $code = $status;
         if ($code === TicketStatus::CLOSED) {
-            $closeReason = $closeReason !== '' ? $closeReason : ($parsed['close_reason'] ?? TicketStatus::COMPLETED);
-            if (!in_array($closeReason, TicketStatus::CLOSE_REASONS, true)) {
-                flash_set('errors', ['admin.error.status' => true]);
-                redirect('/?route=admin/ticket&id=' . $id);
+            if ($closeReason === '' || $closeReason === TicketStatus::MERGED || !in_array($closeReason, TicketStatus::CLOSE_REASONS, true)) {
+                $closeReason = TicketStatus::COMPLETED;
             }
         } else {
             $closeReason = null;
         }
+        if (mb_strlen($comment) > 2000) {
+            $comment = mb_substr($comment, 0, 2000);
+        }
 
         try {
-            $prevCode = TicketStatus::codeOf($ticket);
-            $prevReason = TicketStatus::reasonOf($ticket);
-            if ($prevCode === $code && $prevReason === $closeReason) {
-                flash_set('admin_success', 'status');
-                redirect('/?route=admin/ticket&id=' . $id);
-            }
-
+            $prevCode = $from;
             $ticketModel->updateStatus($id, $code, [
                 'type' => 'agent',
                 'name' => (string) ($authUser['name'] ?? ''),
                 'close_reason' => $closeReason,
+                'comment' => $comment,
             ]);
 
             if ($code === TicketStatus::CLOSED) {
@@ -583,12 +626,33 @@ final class AdminController
                 'actor_email' => (string) ($authUser['email'] ?? ''),
             ]);
 
+            if (
+                $code === TicketStatus::RESOLVED
+                && $sendResolution
+                && mb_strlen($participantMessage) >= 3
+            ) {
+                $agentName = (string) ($authUser['name'] ?? '');
+                $messageId = $ticketModel->addMessage($id, 'AGENT', $agentName, $participantMessage, false, Visibility::EVERYONE);
+                domain_event('message.created', [
+                    'ticket' => $fresh,
+                    'message' => $participantMessage,
+                    'visibility' => Visibility::EVERYONE,
+                    'locale' => $locale,
+                    'actor_email' => (string) ($authUser['email'] ?? ''),
+                    'message_id' => $messageId,
+                ]);
+            }
+
             flash_set('admin_success', 'status');
         } catch (Throwable $e) {
-            flash_set('errors', ['admin.error.save' => true]);
+            $failed = $e->getMessage();
+            $key = ($failed === 'Invalid status transition' || $failed === 'Invalid status')
+                ? 'tickets.error.transition'
+                : 'admin.error.save';
+            flash_set('errors', [$key => true]);
         }
 
-        redirect('/?route=admin/ticket&id=' . $id);
+        $this->backToTicket($id, 'conversation');
     }
 
     public function reply(): void
@@ -601,96 +665,258 @@ final class AdminController
 
         $id = (int) ($_POST['ticket_id'] ?? 0);
         $message = trim((string) ($_POST['message'] ?? ''));
-        $agentName = trim((string) ($_POST['agent_name'] ?? ''));
-        $isInternal = !empty($_POST['is_internal']);
-        $visibility = trim((string) ($_POST['visibility'] ?? Visibility::ALL_PARTICIPANTS));
-
         $ticketModel = new Ticket($this->db);
         $ticket = $ticketModel->findById($id);
-
         if ($ticket === null) {
             flash_set('errors', ['admin.error.not_found' => true]);
             redirect('/?route=admin');
         }
 
         $isDistributor = ($authUser['role'] ?? '') === Auth::ROLE_DISTRIBUTOR;
-        if ($isDistributor) {
-            if (!$this->distributorCanViewTicket($authUser, $id, $ticket)) {
-                flash_set('errors', ['auth.error.forbidden' => true]);
-                redirect('/?route=admin');
-            }
-            $isInternal = false;
-            $visibility = Visibility::DISTRIBUTOR;
-            $agentName = (string) ($authUser['name'] ?? 'Distributor');
-        } else {
-            if ($agentName === '') {
-                $agentName = (string) ($authUser['name'] ?? Ticket::AGENTS[0]);
-            }
-            if ($isInternal) {
-                $visibility = Visibility::PRIVATE_INTERNAL;
-            } elseif (!in_array($visibility, Visibility::ALL, true)) {
-                $visibility = Visibility::ALL_PARTICIPANTS;
-            }
+        if ($isDistributor && !$this->distributorCanViewTicket($authUser, $id, $ticket)) {
+            flash_set('errors', ['auth.error.forbidden' => true]);
+            redirect('/?route=admin');
         }
-
         if ($message === '' || mb_strlen($message) < 3) {
-            flash_set('errors', ['admin.error.message' => true]);
-            redirect('/?route=admin/ticket&id=' . $id);
+            flash_set('errors', ['tickets.error.message' => true]);
+            $this->backToTicket($id, 'conversation');
         }
 
-        try {
-            $messageId = $ticketModel->addMessage($id, 'AGENT', $agentName, $message, $isInternal, $visibility);
+        $agentName = (string) ($authUser['name'] ?? '');
+        $this->storeMessage($ticket, $id, $agentName, $message, false, Visibility::EVERYONE, $isDistributor, $authUser);
+        flash_set('admin_success', 'reply');
+        $this->backToTicket($id, 'conversation');
+    }
 
+    public function note(): void
+    {
+        $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT, Auth::ROLE_FINANCE]);
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            flash_set('errors', ['client.error.csrf' => true]);
+            redirect('/?route=admin');
+        }
+
+        $id = (int) ($_POST['ticket_id'] ?? 0);
+        $message = trim((string) ($_POST['message'] ?? ''));
+        $ticketModel = new Ticket($this->db);
+        $ticket = $ticketModel->findById($id);
+        if ($ticket === null || TicketStatus::codeOf($ticket) === TicketStatus::UNVERIFIED) {
+            flash_set('errors', ['admin.error.not_found' => true]);
+            redirect('/?route=admin');
+        }
+        if ($message === '' || mb_strlen($message) < 3) {
+            flash_set('errors', ['tickets.error.message' => true]);
+            $this->backToTicket($id, 'conversation');
+        }
+
+        $agentName = (string) ($authUser['name'] ?? '');
+        $this->storeMessage($ticket, $id, $agentName, $message, true, Visibility::INTERNAL, false, $authUser);
+        flash_set('admin_success', 'note');
+        $this->backToTicket($id, 'conversation');
+    }
+
+    public function merge(): void
+    {
+        $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            flash_set('errors', ['client.error.csrf' => true]);
+            redirect('/?route=admin');
+        }
+
+        $id = (int) ($_POST['ticket_id'] ?? 0);
+        $otherProtocol = trim((string) ($_POST['other_protocol'] ?? ''));
+        $principal = (string) ($_POST['principal'] ?? 'current');
+        $tickets = new Ticket($this->db);
+        $current = $id > 0 ? $tickets->findById($id) : null;
+        $other = $otherProtocol !== '' ? $tickets->findByProtocol($otherProtocol) : null;
+        if ($current === null || $other === null) {
+            flash_set('errors', ['tickets.error.merge_missing' => true]);
+            $this->backToTicket($id, 'conversation');
+        }
+        $sourceId = $principal === 'other' ? $id : (int) $other['id'];
+        $targetId = $principal === 'other' ? (int) $other['id'] : $id;
+        $locale = ($_COOKIE['pls_lang'] ?? 'pt-BR') === 'en-US' ? 'en-US' : 'pt-BR';
+        $result = (new TicketMerge($this->db))->merge($sourceId, $targetId, [
+            'id' => (int) ($authUser['id'] ?? 0),
+            'name' => (string) ($authUser['name'] ?? ''),
+            'email' => (string) ($authUser['email'] ?? ''),
+            'ip' => client_ip(),
+        ], $locale);
+        if (empty($result['ok'])) {
+            flash_set('errors', [(string) ($result['error'] ?? 'tickets.error.merge') => true]);
+            $this->backToTicket($id, 'conversation');
+        }
+        flash_set('admin_success', 'merged');
+        $this->backToTicket((int) $result['target_id'], 'conversation');
+    }
+
+    public function undoMerge(): void
+    {
+        $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN]);
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            flash_set('errors', ['client.error.csrf' => true]);
+            redirect('/?route=admin');
+        }
+
+        $sourceId = (int) ($_POST['source_ticket_id'] ?? 0);
+        $returnId = (int) ($_POST['ticket_id'] ?? $sourceId);
+        $result = (new TicketMerge($this->db))->undo($sourceId, [
+            'id' => (int) ($authUser['id'] ?? 0),
+            'name' => (string) ($authUser['name'] ?? ''),
+            'email' => (string) ($authUser['email'] ?? ''),
+            'ip' => client_ip(),
+        ]);
+        if (empty($result['ok'])) {
+            flash_set('errors', [(string) ($result['error'] ?? 'tickets.error.undo') => true]);
+            $this->backToTicket($returnId, 'conversation');
+        }
+        flash_set('admin_success', 'undone');
+        $this->backToTicket($sourceId, 'conversation');
+    }
+
+    /**
+     * @param array<string, mixed> $ticket
+     * @param array<string, mixed> $authUser
+     */
+    private function storeMessage(
+        array $ticket,
+        int $id,
+        string $agentName,
+        string $message,
+        bool $internal,
+        string $visibility,
+        bool $isDistributor,
+        array $authUser
+    ): void {
+        $ticketModel = new Ticket($this->db);
+        try {
+            $messageId = $ticketModel->addMessage($id, 'AGENT', $agentName, $message, $internal, $visibility);
             if (
-                !$isInternal
+                !$internal
                 && !$isDistributor
                 && empty($ticket['assigned_to_user_id'])
                 && empty($ticket['assigned_to'])
             ) {
                 $uid = (int) ($authUser['id'] ?? 0);
-                if ($uid > 0) {
-                    $claimed = $ticketModel->claimForUser($id, $uid, (string) ($authUser['name'] ?? $agentName));
-                    if ($claimed) {
-                        (new TicketEvent($this->db))->record(
-                            $id,
-                            'claimed',
-                            'Auto-claimed on first reply by ' . ($authUser['name'] ?? $agentName),
-                            'agent',
-                            (string) ($authUser['name'] ?? $agentName),
-                            Visibility::PRIVATE_INTERNAL,
-                            ['to_user_id' => $uid, 'source' => 'first_reply']
-                        );
-                    }
-                } else {
-                    $ticketModel->assignTo($id, $agentName);
+                if ($uid > 0 && $ticketModel->claimForUser($id, $uid, $agentName)) {
+                    (new TicketEvent($this->db))->record(
+                        $id,
+                        'claimed',
+                        'claimed',
+                        'agent',
+                        $agentName,
+                        Visibility::INTERNAL,
+                        [
+                            'key' => 'tickets.event.auto_claimed',
+                            'name' => $agentName,
+                            'to_user_id' => $uid,
+                        ]
+                    );
                 }
             }
-
             (new TicketEvent($this->db))->record(
                 $id,
-                $isInternal ? 'internal_note' : 'message',
-                ($isInternal ? 'Internal note' : 'Reply') . ' by ' . $agentName,
+                $internal ? 'internal_note' : 'message',
+                $internal ? 'internal_note' : 'reply',
                 $isDistributor ? 'distributor' : 'agent',
                 $agentName,
-                $visibility
+                $visibility,
+                [
+                    'key' => $internal ? 'tickets.event.internal_note' : 'tickets.event.reply',
+                    'name' => $agentName,
+                ]
             );
-
             $locale = ($_COOKIE['pls_lang'] ?? 'pt-BR') === 'en-US' ? 'en-US' : 'pt-BR';
             domain_event('message.created', [
                 'ticket' => $ticket,
                 'message' => $message,
-                'visibility' => $visibility,
+                'visibility' => $internal ? Visibility::INTERNAL : Visibility::EVERYONE,
                 'locale' => $locale,
                 'actor_email' => (string) ($authUser['email'] ?? ''),
                 'message_id' => $messageId,
+                'notify' => !$internal,
             ]);
-
-            flash_set('admin_success', $isInternal ? 'note' : 'reply');
         } catch (Throwable $e) {
             flash_set('errors', ['admin.error.save' => true]);
+            $this->backToTicket($id, 'conversation');
+        }
+    }
+
+    private function backToTicket(int $id, string $tab): never
+    {
+        redirect('/?route=admin/ticket&id=' . $id . '&tab=' . rawurlencode($this->ticketTab($tab)));
+    }
+
+    private function ticketTab(string $tab): string
+    {
+        return in_array($tab, ['conversation', 'details', 'attachments', 'activity', 'rma', 'participants'], true)
+            ? $tab
+            : 'conversation';
+    }
+
+    /**
+     * @param list<array<string, mixed>> $attachments
+     * @return list<array<string, mixed>>
+     */
+    private function decorateAttachments(array $attachments): array
+    {
+        $storage = new FileStorage((string) ($this->config['app']['root_path'] ?? dirname(__DIR__, 4)));
+        $names = [];
+        foreach ($attachments as &$file) {
+            $userId = (int) ($file['uploaded_by_user_id'] ?? 0);
+            if ($userId > 0 && !array_key_exists($userId, $names)) {
+                $user = (new User($this->db))->findById($userId);
+                $names[$userId] = is_array($user) ? (string) ($user['name'] ?? '') : '';
+            }
+            $file['sender_name'] = $userId > 0 ? (string) ($names[$userId] ?? '') : '';
+            $path = $storage->resolveReadablePath(
+                isset($file['storage_key']) ? (string) $file['storage_key'] : null,
+                isset($file['file_path']) ? (string) $file['file_path'] : null
+            );
+            $file['byte_size'] = ($path !== null && is_file($path)) ? (int) filesize($path) : 0;
+            $mime = strtolower((string) ($file['file_type'] ?? ''));
+            $file['previewable'] = str_starts_with($mime, 'image/') || $mime === 'application/pdf';
+        }
+        unset($file);
+
+        return $attachments;
+    }
+
+    /**
+     * @return array{id: int, protocol: string}|null
+     */
+    private function linkedTicket(int $otherId, int $currentId): ?array
+    {
+        if ($otherId <= 0 || $otherId === $currentId) {
+            return null;
+        }
+        $other = (new Ticket($this->db))->findById($otherId);
+        if ($other === null || TicketStatus::codeOf($other) === TicketStatus::UNVERIFIED) {
+            return null;
         }
 
-        redirect('/?route=admin/ticket&id=' . $id);
+        return ['id' => (int) $other['id'], 'protocol' => (string) $other['protocol']];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $messages
+     * @param list<array<string, mixed>> $attachments
+     * @param list<array<string, mixed>> $participants
+     * @return list<int>
+     */
+    private function originIds(array $messages, array $attachments, array $participants): array
+    {
+        $ids = [];
+        foreach ([$messages, $attachments, $participants] as $rows) {
+            foreach ($rows as $row) {
+                $origin = (int) ($row['origin_ticket_id'] ?? 0);
+                if ($origin > 0) {
+                    $ids[] = $origin;
+                }
+            }
+        }
+
+        return $ids;
     }
 
     /**

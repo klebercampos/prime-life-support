@@ -81,4 +81,21 @@ final class TicketEvent
         $stmt->execute($params);
         return $stmt->fetchAll();
     }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function latestOfType(int $ticketId, string $eventType): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT * FROM ticket_events
+             WHERE ticket_id = :ticket_id AND event_type = :event_type
+             ORDER BY id DESC
+             LIMIT 1'
+        );
+        $stmt->execute(['ticket_id' => $ticketId, 'event_type' => $eventType]);
+        $row = $stmt->fetch();
+
+        return $row === false ? null : $row;
+    }
 }

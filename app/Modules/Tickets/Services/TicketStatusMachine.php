@@ -103,7 +103,8 @@ final class TicketStatusMachine
         string $to,
         ?string $closeReason = null,
         ?string $actorType = null,
-        ?string $actorName = null
+        ?string $actorName = null,
+        ?string $comment = null
     ): void {
         $from = TicketStatus::codeOf($ticket);
         $parsed = TicketStatus::interpret($to);
@@ -160,6 +161,7 @@ final class TicketStatusMachine
                 'from' => $from,
                 'to' => $toCode,
                 'close_reason' => $closeReason,
+                'comment' => $comment !== null ? trim($comment) : '',
             ]
         );
     }

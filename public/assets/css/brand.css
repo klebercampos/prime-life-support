@@ -533,6 +533,18 @@ a.notice-new {
   color: var(--pls-blue);
 }
 
+.btn-danger {
+  background: #fff5f5;
+  color: #8d1d1d;
+  border-color: #f3c3c3;
+}
+
+.btn-danger:hover {
+  background: #fff5f5;
+  color: #8d1d1d;
+  border-color: #8d1d1d;
+}
+
 .btn-block {
   width: 100%;
 }

@@ -396,3 +396,203 @@ html {
     flex-direction: column;
   }
 }
+
+.ticket-head {
+  position: sticky;
+  top: 5.25rem;
+  z-index: 30;
+  display: grid;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  background: var(--pls-card);
+}
+
+.ticket-head__main,
+.ticket-head__meta,
+.ticket-head__actions,
+.ticket-assign,
+.participant-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.ticket-head__meta,
+.ticket-facts {
+  display: grid;
+  gap: 0.75rem 1.25rem;
+}
+
+.ticket-protocol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.ticket-disclosure {
+  position: relative;
+}
+
+.ticket-disclosure > form,
+.ticket-disclosure > .card {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  min-width: min(22rem, 80vw);
+  margin-top: 0.4rem;
+  padding: 1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.ticket-shell {
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.ticket-tabs,
+.composer-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+}
+
+.ticket-tab-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.ticket-tabs label,
+.composer-tabs label {
+  border: 1px solid var(--pls-line);
+  border-radius: 999px;
+  padding: 0.35rem 0.8rem;
+  cursor: pointer;
+  color: var(--pls-muted);
+  background: var(--pls-card);
+}
+
+.ticket-tab-input:checked + label,
+.composer-tabs label:hover {
+  border-color: var(--pls-blue);
+  color: var(--pls-navy);
+}
+
+.ticket-tab-input:focus-visible + label {
+  outline: 2px solid var(--pls-blue);
+  outline-offset: 2px;
+}
+
+.ticket-panel,
+.composer-note,
+.close-reason,
+.resolved-suggest {
+  display: none;
+}
+
+.ticket-shell:has(#tab-conversation:checked) [data-panel="conversation"],
+.ticket-shell:has(#tab-details:checked) [data-panel="details"],
+.ticket-shell:has(#tab-attachments:checked) [data-panel="attachments"],
+.ticket-shell:has(#tab-activity:checked) [data-panel="activity"],
+.ticket-shell:has(#tab-rma:checked) [data-panel="rma"],
+.ticket-shell:has(#tab-participants:checked) [data-panel="participants"] {
+  display: block;
+}
+
+.status-form:has(select[name="status"] option[value="closed"]:checked) .close-reason,
+.status-form:has(select[name="status"] option[value="resolved"]:checked) .resolved-suggest {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.composer-reply,
+.ticket-add,
+.composer:has(#composer-note:checked) .composer-note,
+.composer:not(:has(#composer-reply)) .composer-note {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 1rem;
+}
+
+.ticket-thread,
+.attachment-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ticket-message {
+  border: 1px solid var(--pls-line);
+  border-radius: 1rem;
+  padding: 0.85rem 1rem;
+  background: var(--pls-card);
+}
+
+.ticket-facts {
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+.ticket-facts__wide {
+  grid-column: 1 / -1;
+}
+
+.ticket-facts dt {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pls-muted);
+}
+
+.attachment-card {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.attachment-thumb {
+  display: inline-flex;
+  width: 4.5rem;
+  height: 4.5rem;
+  flex: 0 0 4.5rem;
+  border: 1px solid var(--pls-line);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: var(--pls-soft, #f5f8ff);
+}
+
+.attachment-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.participant-row {
+  justify-content: space-between;
+  border: 1px solid var(--pls-line);
+  border-radius: 0.75rem;
+  padding: 0.65rem 0.8rem;
+}
+
+.ticket-invites {
+  margin-top: 1rem;
+}
+
+.composer:has(#composer-note:checked) .composer-reply {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .ticket-head__meta {
+    grid-template-columns: 1.4fr 0.6fr;
+  }
+}

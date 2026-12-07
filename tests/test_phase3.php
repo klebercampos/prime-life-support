@@ -69,8 +69,10 @@ assertTrue(str_contains($dashboard, 'name="q"'), 'Dashboard tem busca');
 $detail = (string) file_get_contents($root . '/app/Modules/Tickets/Views/ticket_detail.php');
 assertTrue(str_contains($detail, 'admin/status'), 'Detalhe permite alterar status');
 assertTrue(str_contains($detail, 'admin/reply'), 'Detalhe permite responder');
-assertTrue(str_contains($detail, 'is_internal'), 'Detalhe permite nota interna');
-assertTrue(str_contains($detail, 'generate_rma') || str_contains($detail, 'Gerar RMA'), 'Detalhe tem botão Gerar RMA');
+assertTrue(str_contains($detail, 'admin/note'), 'Detalhe permite nota interna');
+assertTrue(!str_contains($detail, 'name="is_internal"'), 'A resposta não tem seletor de nota interna');
+assertTrue(!str_contains($detail, 'name="visibility"'), 'A resposta não escolhe visibilidade');
+assertTrue(str_contains($detail, 'tickets.action.rma') || str_contains($detail, 'Gerar RMA'), 'Detalhe tem botão Gerar RMA');
 assertTrue(str_contains($detail, 'attachments') || str_contains($detail, 'Anexos'), 'Detalhe exibe anexos');
 
 $i18n = (string) file_get_contents($root . '/public/js/i18n.js');

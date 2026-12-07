@@ -211,7 +211,7 @@ $internalResult = $notifier->onNewMessage(
     $agentEmail,
     $internalId
 );
-assertTrue(($internalResult['sent'] ?? 0) >= 0, 'Nota interna enfileira para staff');
+assertTrue(($internalResult['sent'] ?? 0) === 0 && !empty($internalResult['skipped_internal']), 'Nota interna não gera e-mail');
 
 $hist2 = $outbox->listByTicket($ticketId, 300);
 $internalLeak = false;
@@ -232,7 +232,7 @@ foreach ($hist2 as $row) {
     }
 }
 assertTrue(!$internalLeak, 'Nota interna não enviada a cliente/distribuidor');
-assertTrue($internalToStaff, 'Nota interna chega a outro agente interno');
+assertTrue(!$internalToStaff, 'Nota interna não chega a outro agente');
 
 section('Anexo interno vs externo');
 

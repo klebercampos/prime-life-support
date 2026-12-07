@@ -171,6 +171,11 @@ final class DomainListener
      */
     public function onMessageCreated(array $payload): array
     {
+        $visibility = (string) ($payload['visibility'] ?? '');
+        if (\App\Helpers\Visibility::isInternal($visibility) || array_key_exists('notify', $payload) && $payload['notify'] === false) {
+            return ['sent' => 0, 'skipped_internal' => true];
+        }
+
         return $this->notifier()->onNewMessage(
             is_array($payload['ticket'] ?? null) ? $payload['ticket'] : [],
             (string) ($payload['message'] ?? ''),
@@ -226,6 +231,32 @@ final class DomainListener
             (string) ($payload['email'] ?? ''),
             (string) ($payload['access_url'] ?? ''),
             (string) ($payload['viewer_role'] ?? 'end_customer'),
+            (string) ($payload['locale'] ?? 'pt-BR')
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array{sent: int}
+     */
+    public function onMerged(array $payload): array
+    {
+        $recipients = is_array($payload['recipients'] ?? null) ? $payload['recipients'] : [];
+        $normalized = [];
+        foreach ($recipients as $recipient) {
+            if (!is_array($recipient)) {
+                continue;
+            }
+            $normalized[] = [
+                'email' => (string) ($recipient['email'] ?? ''),
+                'name' => (string) ($recipient['name'] ?? ''),
+            ];
+        }
+
+        return $this->notifier()->onMerged(
+            is_array($payload['source'] ?? null) ? $payload['source'] : [],
+            is_array($payload['target'] ?? null) ? $payload['target'] : [],
+            $normalized,
             (string) ($payload['locale'] ?? 'pt-BR')
         );
     }

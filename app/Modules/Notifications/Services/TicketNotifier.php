@@ -259,19 +259,7 @@ final class TicketNotifier
         ?int $messageId = null
     ): array {
         if (Visibility::isInternal($visibility)) {
-            // Internal notes: notify other staff only (never externals).
-            $recipients = $this->recipients->forVisibility($ticket, Visibility::PRIVATE_INTERNAL, $actorEmail);
-            $tpl = $this->templates->newMessage($ticket, $message, $locale);
-            $count = $this->enqueueToMany(
-                $ticket,
-                $recipients,
-                'message',
-                'ticket_message',
-                $tpl,
-                Visibility::PRIVATE_INTERNAL,
-                (string) ($messageId ?? hash('sha256', $message))
-            );
-            return ['sent' => $count, 'skipped_internal' => false];
+            return ['sent' => 0, 'skipped_internal' => true];
         }
 
         $recipients = $this->recipients->forVisibility($ticket, $visibility, $actorEmail);
@@ -339,6 +327,44 @@ final class TicketNotifier
             $tpl,
             $visibility,
             $from . '=>' . $to . '|' . (string) ($ticket['updated_at'] ?? date('c'))
+        );
+
+        return ['sent' => $count];
+    }
+
+    /**
+     * Tell participants of the source ticket which protocol they should follow.
+     *
+     * @param array<string, mixed> $source
+     * @param array<string, mixed> $target
+     * @param list<array{email: string, name: string}> $recipients
+     * @return array{sent: int}
+     */
+    public function onMerged(array $source, array $target, array $recipients, string $locale = 'pt-BR'): array
+    {
+        $sourceProtocol = (string) ($source['protocol'] ?? '');
+        $targetProtocol = (string) ($target['protocol'] ?? '');
+        $tpl = $this->templates->mergedTicket($sourceProtocol, $targetProtocol, $locale);
+        $normalized = [];
+        foreach ($recipients as $recipient) {
+            $email = strtolower(trim((string) ($recipient['email'] ?? '')));
+            if ($email === '') {
+                continue;
+            }
+            $normalized[] = [
+                'email' => $email,
+                'name' => (string) ($recipient['name'] ?? ''),
+                'audience' => 'end_customer',
+            ];
+        }
+        $count = $this->enqueueToMany(
+            $target,
+            $normalized,
+            'ticket_merged',
+            'ticket_merged',
+            $tpl,
+            Visibility::EVERYONE,
+            $sourceProtocol . '=>' . $targetProtocol
         );
 
         return ['sent' => $count];

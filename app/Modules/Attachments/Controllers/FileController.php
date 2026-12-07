@@ -25,6 +25,16 @@ final class FileController
 
     public function download(): void
     {
+        $this->send(false);
+    }
+
+    public function view(): void
+    {
+        $this->send(true);
+    }
+
+    private function send(bool $inline): void
+    {
         $id = (int) ($_GET['id'] ?? 0);
         $token = trim((string) ($_GET['token'] ?? ''));
 
@@ -41,7 +51,7 @@ final class FileController
         $visibility = (string) ($attachment['visibility'] ?? Visibility::ALL_PARTICIPANTS);
         $allowed = false;
 
-        if ($this->auth->check() && $this->auth->hasRole([Auth::ROLE_ADMIN, Auth::ROLE_AGENT])) {
+        if ($this->auth->check() && $this->auth->hasRole([Auth::ROLE_ADMIN, Auth::ROLE_AGENT, Auth::ROLE_FINANCE])) {
             $allowed = true;
         }
 
@@ -106,7 +116,8 @@ final class FileController
 
         header('Content-Type: ' . $mime);
         header('Content-Length: ' . (string) filesize($path));
-        header('Content-Disposition: attachment; filename="' . rawurlencode($safeName) . '"');
+        $disposition = $inline ? 'inline' : 'attachment';
+        header('Content-Disposition: ' . $disposition . '; filename="' . rawurlencode($safeName) . '"');
         header('X-Content-Type-Options: nosniff');
         header('Cache-Control: private, no-store');
         readfile($path);

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Detalhe do chamado em abas (conversa, detalhes, anexos, atividade, RMA e participantes), com resposta e nota interna em formulários separados. A nota interna não gera e-mail. Mesclar chamados duplicados move mensagens, anexos e participantes sem apagar nada; o admin pode desfazer. Migration `202612070400_merge_origin` (`origin_ticket_id` e índice em `merged_into_ticket_id`).
+- Teste `tests/test_ticket_detail.php`.
+
 - Painel da equipe com indicadores clicáveis (sem responsável, meus chamados, parados há N dias, RMA aguardando, novos, possíveis duplicados), filtros na URL, visões pessoais e lista paginada. Chamados `unverified` ficam fora das listas, buscas e indicadores. Quem tem papel `finance` ou `admin` vê os RMAs aguardando recebimento. Migration `202612070300_dashboard_queries` (índices e `dashboard_views`).
 - Teste `tests/test_dashboard.php`.
 
@@ -40,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- O smoke do detalhe aceita a aba Atividade (`tickets.tab.activity`) no lugar da seção antiga de histórico.
+- A nota interna deixa de enfileirar e-mail para a equipe. A resposta pública não tem seletor de visibilidade: vai para todos os participantes, e a tela lista os destinatários antes do envio.
 - O front controller passa a despachar pelo manifesto dos módulos. As URLs `/?route=` e o HTML das telas permanecem. O menu sai dos manifestos, com os mesmos rótulos e `data-i18n`. Classes antigas em `src/` seguem como `class_alias`. Nenhuma migration.
 - Sessão com cookie Secure só em HTTPS/`X-Forwarded-Proto` ou `SESSION_SECURE`; logout invalida a sessão (POST+CSRF); login com Argon2id/bcrypt+rehash, rate limit e erro genérico.
 - Upload rejeita `.php` e extensão dupla; anexos só em `storage/private` e download autenticado.

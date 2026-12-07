@@ -96,4 +96,50 @@ final class ParticipantsService
     {
         return (new TicketParticipant($this->db))->findById($id);
     }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function list(int $ticketId): array
+    {
+        return (new TicketParticipant($this->db))->listByTicket($ticketId);
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function idsOnTicket(int $ticketId): array
+    {
+        return (new TicketParticipant($this->db))->idsOnTicket($ticketId);
+    }
+
+    /**
+     * @param list<int> $ids
+     */
+    public function relocateToTicket(array $ids, int $targetTicketId, int $originTicketId): void
+    {
+        $repo = new TicketParticipant($this->db);
+        foreach ($ids as $id) {
+            $repo->relocate((int) $id, $targetTicketId, $originTicketId);
+        }
+    }
+
+    /**
+     * @param list<int> $ids
+     */
+    public function restoreToTicket(array $ids, int $homeTicketId): void
+    {
+        $repo = new TicketParticipant($this->db);
+        foreach ($ids as $id) {
+            $repo->restore((int) $id, $homeTicketId);
+        }
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function idsFromOrigin(int $originId, int $currentTicketId): array
+    {
+        return (new TicketParticipant($this->db))->idsFromOrigin($originId, $currentTicketId);
+    }
 }

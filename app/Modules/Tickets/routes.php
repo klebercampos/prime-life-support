@@ -25,6 +25,9 @@ return static function (Router $router, Container $container): void {
         'admin/assign' => 'assign',
         'admin/claim' => 'claim',
         'admin/reply' => 'reply',
+        'admin/note' => 'note',
+        'admin/merge' => 'merge',
+        'admin/merge/undo' => 'undoMerge',
     ];
     foreach ($post as $route => $method) {
         $router->map('POST', $route, static function () use ($admin, $method): void {
