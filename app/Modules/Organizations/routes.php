@@ -19,6 +19,9 @@ return static function (Router $router, Container $container): void {
     $router->map('GET', 'admin/organizations', static function () use ($orgs): void {
         $orgs()->index();
     });
+    $router->map('GET', 'admin/organizations/create', static function () use ($orgs): void {
+        $orgs()->createForm();
+    });
     $router->map('GET', 'admin/organizations/view', static function () use ($orgs): void {
         $orgs()->show();
     });
@@ -26,6 +29,8 @@ return static function (Router $router, Container $container): void {
     $post = [
         'admin/organizations/store' => 'store',
         'admin/organizations/update' => 'update',
+        'admin/organizations/deactivate' => 'deactivate',
+        'admin/organizations/activate' => 'activate',
         'admin/organizations/contact' => 'storeContact',
         'admin/organizations/attach-user' => 'attachUser',
         'admin/organizations/detach-user' => 'detachUser',

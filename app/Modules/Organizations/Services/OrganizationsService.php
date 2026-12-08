@@ -7,6 +7,7 @@ namespace App\Modules\Organizations\Services;
 use App\Modules\Organizations\Repositories\Contact;
 use App\Modules\Organizations\Repositories\Organization;
 use PDO;
+use RuntimeException;
 
 /**
  * Public write/read API for other modules. SQL stays in the repositories.
@@ -104,5 +105,50 @@ final class OrganizationsService
         }
 
         return $out;
+    }
+
+    /**
+     * @param array{q?: string, type?: string|null, status?: string, page?: int} $filters
+     * @return array{rows: list<array<string, mixed>>, total: int, page: int, pages: int, per_page: int}
+     */
+    public function search(array $filters = []): array
+    {
+        return (new Organization($this->db))->search($filters);
+    }
+
+    public function deactivate(int $id): void
+    {
+        $org = (new Organization($this->db))->findById($id);
+        if ($org === null) {
+            throw new RuntimeException('not_found');
+        }
+        if ((string) $org['type'] === Organization::TYPE_PRIME) {
+            throw new RuntimeException('prime_locked');
+        }
+        (new Organization($this->db))->setActive($id, false);
+    }
+
+    public function activate(int $id): void
+    {
+        $org = (new Organization($this->db))->findById($id);
+        if ($org === null) {
+            throw new RuntimeException('not_found');
+        }
+        (new Organization($this->db))->setActive($id, true);
+    }
+
+    /**
+     * Primary contact e-mail required for distributors that receive notifications.
+     */
+    public function hasPrimaryEmail(int $organizationId): bool
+    {
+        $contacts = (new Contact($this->db))->listByOrganization($organizationId, true);
+        foreach ($contacts as $contact) {
+            if (!empty($contact['is_primary']) && trim((string) ($contact['email'] ?? '')) !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

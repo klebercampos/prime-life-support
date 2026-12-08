@@ -67,7 +67,18 @@ if ($plsKernel instanceof \App\Core\Kernel) {
 <?php
 $plsMenuUser = is_array($authUser) ? $authUser : null;
 $plsRole = $plsMenuUser !== null ? (string) ($plsMenuUser['role'] ?? '') : '';
-$plsTeamBar = in_array($plsRole, ['admin', 'agent', 'finance', 'distributor'], true);
+$plsRoles = [];
+if ($plsMenuUser !== null && isset($plsMenuUser['roles']) && is_array($plsMenuUser['roles'])) {
+    foreach ($plsMenuUser['roles'] as $plsR) {
+        if (is_string($plsR) && $plsR !== '') {
+            $plsRoles[] = $plsR;
+        }
+    }
+}
+if ($plsRole !== '' && !in_array($plsRole, $plsRoles, true)) {
+    $plsRoles[] = $plsRole;
+}
+$plsTeamBar = array_intersect($plsRoles, ['admin', 'agent', 'finance', 'distributor']) !== [];
 $plsMenuItems = \App\Core\Menu::items($plsMenuUser, (string) $currentPath);
 $plsMainItems = [];
 $plsPublicItems = [];
@@ -80,7 +91,7 @@ foreach ($plsMenuItems as $plsItem) {
 }
 $plsUserName = $plsMenuUser !== null ? trim((string) ($plsMenuUser['name'] ?? '')) : '';
 ?>
-<body class="min-h-screen flex flex-col">
+<body class="min-h-screen flex flex-col<?= $plsTeamBar ? ' has-team-header' : '' ?>">
 <header class="site-header<?= $plsTeamBar ? ' site-header--team' : '' ?>">
     <div class="shell site-header__bar">
         <?php $logoClass = 'brand-lockup__logo'; require dirname(__DIR__) . '/components/logo.php'; ?>

@@ -256,7 +256,7 @@ final class AuthController
 
     public function changePasswordForm(): void
     {
-        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT, Auth::ROLE_DISTRIBUTOR]);
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT, Auth::ROLE_FINANCE, Auth::ROLE_DISTRIBUTOR]);
         $errors = flash_get('errors', []);
         $flash = flash_get('auth_success');
         $pageTitle = 'Trocar senha | ' . ($this->config['app']['name'] ?? 'Prime Life Science');
@@ -272,7 +272,7 @@ final class AuthController
 
     public function changePassword(): void
     {
-        $actor = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT, Auth::ROLE_DISTRIBUTOR]);
+        $actor = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT, Auth::ROLE_FINANCE, Auth::ROLE_DISTRIBUTOR]);
         if (!csrf_verify($_POST['_csrf'] ?? null)) {
             flash_set('errors', ['client.error.csrf' => true]);
             redirect('/?route=auth/password/change');

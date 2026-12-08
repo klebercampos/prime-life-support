@@ -53,6 +53,12 @@ final class Contact
      */
     public function create(array $data): int
     {
+        $orgId = (int) $data['organization_id'];
+        $isPrimary = !empty($data['is_primary']);
+        if ($isPrimary) {
+            $this->clearPrimary($orgId);
+        }
+
         $stmt = $this->db->prepare(
             'INSERT INTO contacts
             (organization_id, name, email, phone, job_title, is_primary, is_active)
@@ -60,15 +66,37 @@ final class Contact
             (:organization_id, :name, :email, :phone, :job_title, :is_primary, :is_active)'
         );
         $stmt->execute([
-            'organization_id' => (int) $data['organization_id'],
+            'organization_id' => $orgId,
             'name' => trim((string) $data['name']),
             'email' => ($data['email'] ?? '') !== '' ? strtolower(trim((string) $data['email'])) : null,
             'phone' => ($data['phone'] ?? '') !== '' ? trim((string) $data['phone']) : null,
             'job_title' => ($data['job_title'] ?? '') !== '' ? trim((string) $data['job_title']) : null,
-            'is_primary' => !empty($data['is_primary']) ? 1 : 0,
+            'is_primary' => $isPrimary ? 1 : 0,
             'is_active' => !isset($data['is_active']) || !empty($data['is_active']) ? 1 : 0,
         ]);
+
         return (int) $this->db->lastInsertId();
+    }
+
+    public function clearPrimary(int $organizationId): void
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE contacts SET is_primary = 0, updated_at = CURRENT_TIMESTAMP
+             WHERE organization_id = :organization_id'
+        );
+        $stmt->execute(['organization_id' => $organizationId]);
+    }
+
+    public function setActive(int $id, bool $active): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE contacts SET is_active = :is_active, updated_at = CURRENT_TIMESTAMP WHERE id = :id'
+        );
+
+        return $stmt->execute([
+            'id' => $id,
+            'is_active' => $active ? 1 : 0,
+        ]);
     }
 
     /**

@@ -322,6 +322,10 @@ html {
   scroll-padding-top: 5rem;
 }
 
+html:has(body.has-team-header) {
+  scroll-padding-top: 4.25rem;
+}
+
 .portal-form .form-input {
   font-size: 1rem;
   border-color: var(--pls-line);

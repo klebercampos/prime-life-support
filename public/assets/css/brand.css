@@ -144,6 +144,13 @@ a {
   color: #fff;
 }
 
+.site-header--team {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+}
+
 .site-header--team .site-header__bar {
   min-height: 52px;
   padding-block: 0.3rem;
@@ -157,6 +164,19 @@ a {
 .site-header--team .site-nav__link {
   padding: 0.28rem 0.62rem;
   font-size: 0.82rem;
+}
+
+body.has-team-header {
+  padding-top: 3.25rem;
+}
+
+body.has-team-header .team-back {
+  position: sticky;
+  top: 0.35rem;
+  z-index: 20;
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.92);
+  padding: 0.15rem 0.35rem 0.15rem 0;
 }
 
 .nav-menu,

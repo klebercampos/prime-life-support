@@ -50,7 +50,7 @@ final class ValueSet
 
     public const OPENED_BY_CHANNEL = ['end_customer', 'distributor', 'prime'];
 
-    public const USER_ROLE = ['admin', 'agent', 'distributor'];
+    public const USER_ROLE = ['admin', 'agent', 'finance', 'distributor'];
 
     public const ORGANIZATION_TYPE = ['prime', 'distributor', 'end_customer'];
 

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Users\Controllers\AuthController;
+use App\Modules\Users\Controllers\UsersController;
 use App\Core\Container;
 use App\Core\Router;
 use App\Helpers\Auth;
@@ -10,6 +11,13 @@ use App\Helpers\Auth;
 return static function (Router $router, Container $container): void {
     $auth = static function () use ($container): AuthController {
         return new AuthController(
+            $container->get(PDO::class),
+            $container->get('config'),
+            $container->get(Auth::class)
+        );
+    };
+    $users = static function () use ($container): UsersController {
+        return new UsersController(
             $container->get(PDO::class),
             $container->get('config'),
             $container->get(Auth::class)
@@ -50,19 +58,23 @@ return static function (Router $router, Container $container): void {
         $auth()->changePassword();
     });
 
-    $router->map('GET', 'admin/users', static function () use ($auth): void {
-        $auth()->users();
+    $router->map('GET', 'admin/users', static function () use ($users): void {
+        $users()->index();
     });
-    $router->map('POST', 'admin/users/store', static function () use ($auth): void {
-        $auth()->storeUser();
-    });
-    $router->map('GET', 'admin/users/store', static function (): void {
-        redirect('/?route=admin/users');
-    });
-    $router->map('POST', 'admin/users/update', static function () use ($auth): void {
-        $auth()->updateUser();
-    });
-    $router->map('GET', 'admin/users/update', static function (): void {
-        redirect('/?route=admin/users');
-    });
+
+    $post = [
+        'admin/users/store' => 'store',
+        'admin/users/update' => 'update',
+        'admin/users/finance' => 'toggleFinance',
+        'admin/users/reset' => 'sendReset',
+        'admin/users/force-password' => 'forcePassword',
+    ];
+    foreach ($post as $route => $method) {
+        $router->map('POST', $route, static function () use ($users, $method): void {
+            $users()->{$method}();
+        });
+        $router->map('GET', $route, static function (): void {
+            redirect('/?route=admin/users');
+        });
+    }
 };

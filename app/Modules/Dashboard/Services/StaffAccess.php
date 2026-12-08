@@ -19,6 +19,11 @@ final class StaffAccess
      */
     public static function isAdmin(array $user): bool
     {
+        $roles = self::rolesOf($user);
+        if (in_array(Auth::ROLE_ADMIN, $roles, true)) {
+            return true;
+        }
+
         return (string) ($user['role'] ?? '') === Auth::ROLE_ADMIN;
     }
 
@@ -27,6 +32,11 @@ final class StaffAccess
      */
     public static function seesFinance(PDO $db, array $user): bool
     {
+        $roles = self::rolesOf($user);
+        if (in_array(Auth::ROLE_ADMIN, $roles, true) || in_array(Auth::ROLE_FINANCE, $roles, true)) {
+            return true;
+        }
+
         $role = (string) ($user['role'] ?? '');
         if ($role === Auth::ROLE_ADMIN || $role === Auth::ROLE_FINANCE) {
             return true;
@@ -47,6 +57,26 @@ final class StaffAccess
         } catch (Throwable) {
             return false;
         }
+    }
+
+    /**
+     * @param array<string, mixed> $user
+     * @return list<string>
+     */
+    private static function rolesOf(array $user): array
+    {
+        $roles = $user['roles'] ?? null;
+        if (!is_array($roles)) {
+            return [];
+        }
+        $out = [];
+        foreach ($roles as $role) {
+            if (is_string($role) && $role !== '') {
+                $out[] = $role;
+            }
+        }
+
+        return $out;
     }
 
     private static function tableExists(PDO $db, string $table): bool

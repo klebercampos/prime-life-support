@@ -9,7 +9,8 @@ use PDO;
 
 final class User
 {
-    public const ROLES = ['admin', 'agent', 'distributor'];
+    public const ROLES = ['admin', 'agent', 'finance', 'distributor'];
+    public const STAFF_ROLES = ['admin', 'agent', 'finance'];
     public const DEFAULT_SEED_PASSWORD = 'Prime123';
 
     public function __construct(private readonly PDO $db)
@@ -50,9 +51,13 @@ final class User
      */
     public function all(): array
     {
+        $cols = 'id, name, email, role, is_active, last_login_at, created_at';
+        if ($this->hasMustChangeColumn()) {
+            $cols = 'id, name, email, role, is_active, must_change_password, last_login_at, created_at';
+        }
+
         return $this->db->query(
-            'SELECT id, name, email, role, is_active, must_change_password, last_login_at, created_at
-             FROM users ORDER BY name ASC'
+            "SELECT {$cols} FROM users ORDER BY name ASC"
         )->fetchAll();
     }
 
@@ -63,13 +68,28 @@ final class User
      */
     public function listStaff(bool $activeOnly = true): array
     {
-        $sql = "SELECT id, name, email, role, is_active, last_login_at, created_at
+        $roleRepo = new UserRole($this->db);
+        if ($roleRepo->tableExists()) {
+            $sql = "SELECT DISTINCT u.id, u.name, u.email, u.role, u.is_active, u.must_change_password, u.last_login_at, u.created_at
+                    FROM users u
+                    INNER JOIN user_roles ur ON ur.user_id = u.id
+                    WHERE ur.role IN ('admin', 'agent', 'finance')";
+            if ($activeOnly) {
+                $sql .= ' AND u.is_active = 1';
+            }
+            $sql .= ' ORDER BY u.name ASC';
+
+            return $this->db->query($sql)->fetchAll();
+        }
+
+        $sql = "SELECT id, name, email, role, is_active, must_change_password, last_login_at, created_at
                 FROM users
-                WHERE role IN ('admin', 'agent')";
+                WHERE role IN ('admin', 'agent', 'finance')";
         if ($activeOnly) {
             $sql .= ' AND is_active = 1';
         }
         $sql .= ' ORDER BY name ASC';
+
         return $this->db->query($sql)->fetchAll();
     }
 
@@ -107,7 +127,10 @@ final class User
             ]);
         }
 
-        return (int) $this->db->lastInsertId();
+        $id = (int) $this->db->lastInsertId();
+        (new UserRole($this->db))->add($id, $role);
+
+        return $id;
     }
 
     public function update(int $id, string $name, string $email, string $role, bool $active, ?string $newPassword = null): bool
@@ -137,6 +160,7 @@ final class User
                 'UPDATE users SET name = :name, email = :email, role = :role, is_active = :is_active,
                  password_hash = :password_hash, updated_at = CURRENT_TIMESTAMP WHERE id = :id'
             );
+
             return $stmt->execute([
                 'id' => $id,
                 'name' => trim($name),
@@ -151,6 +175,7 @@ final class User
             'UPDATE users SET name = :name, email = :email, role = :role, is_active = :is_active,
              updated_at = CURRENT_TIMESTAMP WHERE id = :id'
         );
+
         return $stmt->execute([
             'id' => $id,
             'name' => trim($name),
@@ -200,7 +225,34 @@ final class User
 
     public function countAdmins(): int
     {
-        return (int) $this->db->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1")->fetchColumn();
+        return (new UserRole($this->db))->countActiveWithRole('admin');
+    }
+
+    public function setActive(int $id, bool $active): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE users SET is_active = :is_active, updated_at = CURRENT_TIMESTAMP WHERE id = :id'
+        );
+
+        return $stmt->execute([
+            'id' => $id,
+            'is_active' => $active ? 1 : 0,
+        ]);
+    }
+
+    public function forcePasswordChange(int $id, bool $force = true): bool
+    {
+        if (!$this->hasMustChangeColumn()) {
+            return false;
+        }
+        $stmt = $this->db->prepare(
+            'UPDATE users SET must_change_password = :flag, updated_at = CURRENT_TIMESTAMP WHERE id = :id'
+        );
+
+        return $stmt->execute([
+            'id' => $id,
+            'flag' => $force ? 1 : 0,
+        ]);
     }
 
     public function recordLoginAttempt(string $email, string $ip, bool $success): void

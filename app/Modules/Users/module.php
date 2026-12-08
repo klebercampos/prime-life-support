@@ -17,7 +17,7 @@ return [
             'href' => '/?route=admin/users',
             'permission' => 'admin',
             'order' => 70,
-            'active' => [['exact' => 'admin/users']],
+            'active' => [['prefix' => 'admin/users']],
         ],
     ],
     'events' => [],

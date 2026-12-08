@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Modules\Organizations\Controllers;
 
 use App\Helpers\Auth;
-use App\Models\Contact;
-use App\Models\Organization;
-use App\Models\OrganizationUser;
-use App\Models\User;
+use App\Modules\Organizations\Repositories\Contact;
+use App\Modules\Organizations\Repositories\Organization;
+use App\Modules\Organizations\Repositories\OrganizationUser;
+use App\Modules\Organizations\Services\OrganizationsService;
+use App\Modules\Tickets\Services\TicketOrganizationQuery;
+use App\Modules\Users\Repositories\User;
 use PDO;
+use RuntimeException;
+use Throwable;
 
 final class OrganizationController
 {
@@ -22,24 +26,54 @@ final class OrganizationController
 
     public function index(): void
     {
-        $authUser = $this->auth->requireLogin();
-        $type = trim((string) ($_GET['type'] ?? 'all'));
-        $orgModel = new Organization($this->db);
-        $organizations = $orgModel->list($type === 'all' ? null : $type);
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        $filters = [
+            'q' => trim((string) ($_GET['q'] ?? '')),
+            'type' => trim((string) ($_GET['type'] ?? 'all')),
+            'status' => trim((string) ($_GET['status'] ?? 'all')),
+            'page' => max(1, (int) ($_GET['page'] ?? 1)),
+        ];
+        $result = (new OrganizationsService($this->db))->search($filters);
+        $organizations = $result['rows'];
+        $total = $result['total'];
+        $page = $result['page'];
+        $pages = $result['pages'];
+        $type = $filters['type'];
+        $status = $filters['status'];
+        $q = $filters['q'];
         $errors = flash_get('errors', []);
         $flash = flash_get('admin_success');
-        $pageTitle = 'Organizações | ' . ($this->config['app']['name'] ?? 'Prime Life Science');
+        $pageTitle = __('org.title') . ' | ' . ($this->config['app']['name'] ?? 'Prime Life Science');
         $currentPath = 'admin/organizations';
         $config = $this->config;
+        $authUser = $this->auth->user();
+        $backHref = '/?route=admin';
 
         require dirname(__DIR__, 4) . '/views/layout/header.php';
         require dirname(__DIR__) . '/Views/organizations.php';
         require dirname(__DIR__, 4) . '/views/layout/footer.php';
     }
 
+    public function createForm(): void
+    {
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        $errors = flash_get('errors', []);
+        $old = flash_get('old', []);
+        $pageTitle = __('org.create') . ' | ' . ($this->config['app']['name'] ?? 'Prime Life Science');
+        $currentPath = 'admin/organizations/create';
+        $config = $this->config;
+        $authUser = $this->auth->user();
+        $backHref = '/?route=admin/organizations';
+        $organization = null;
+
+        require dirname(__DIR__, 4) . '/views/layout/header.php';
+        require dirname(__DIR__) . '/Views/organization_form.php';
+        require dirname(__DIR__, 4) . '/views/layout/footer.php';
+    }
+
     public function show(): void
     {
-        $authUser = $this->auth->requireLogin();
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
         $id = (int) ($_GET['id'] ?? 0);
         $orgModel = new Organization($this->db);
         $organization = $id > 0 ? $orgModel->findById($id) : null;
@@ -51,12 +85,16 @@ final class OrganizationController
         $contactModel = new Contact($this->db);
         $contacts = $contactModel->listByOrganization($id);
         $members = (new OrganizationUser($this->db))->listByOrganization($id);
-        $users = (new User($this->db))->all();
+        $users = (new User($this->db))->listStaff(true);
+        $openTickets = (new TicketOrganizationQuery($this->db))->countOpenForOrganization($id);
         $errors = flash_get('errors', []);
         $flash = flash_get('admin_success');
-        $pageTitle = ($organization['name'] ?? 'Organização') . ' | Prime Life Science';
+        $pageTitle = ($organization['name'] ?? __('org.title')) . ' | Prime Life Science';
         $currentPath = 'admin/organizations';
         $config = $this->config;
+        $authUser = $this->auth->user();
+        $backHref = '/?route=admin/organizations';
+        $editMode = true;
 
         require dirname(__DIR__, 4) . '/views/layout/header.php';
         require dirname(__DIR__) . '/Views/organization_detail.php';
@@ -65,27 +103,42 @@ final class OrganizationController
 
     public function store(): void
     {
-        $this->auth->requireLogin();
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
         if (!csrf_verify($_POST['_csrf'] ?? null)) {
             flash_set('errors', ['client.error.csrf' => true]);
-            redirect('/?route=admin/organizations');
+            redirect('/?route=admin/organizations/create');
         }
 
         $data = $this->normalizeOrg($_POST);
-        if ($data['name'] === '' || !in_array($data['type'], Organization::TYPES, true)) {
-            flash_set('errors', ['org.error.invalid' => true]);
-            redirect('/?route=admin/organizations');
+        $errors = [];
+        if ($data['name'] === '') {
+            $errors['org.error.invalid'] = true;
+        }
+        if (!in_array($data['type'], Organization::CREATABLE_TYPES, true)) {
+            $errors['org.error.prime_create'] = true;
         }
 
-        // Nikon must not be the only hard-coded distributor; creation via UI is allowed for any name.
-        $id = (new Organization($this->db))->create($data);
+        if ($errors !== []) {
+            flash_set('errors', $errors);
+            flash_set('old', $_POST);
+            redirect('/?route=admin/organizations/create');
+        }
+
+        try {
+            $id = (new Organization($this->db))->create($data);
+        } catch (RuntimeException $e) {
+            flash_set('errors', ['org.error.prime_create' => true]);
+            flash_set('old', $_POST);
+            redirect('/?route=admin/organizations/create');
+        }
+
         flash_set('admin_success', 'org_created');
         redirect('/?route=admin/organizations/view&id=' . $id);
     }
 
     public function update(): void
     {
-        $this->auth->requireLogin();
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
         if (!csrf_verify($_POST['_csrf'] ?? null)) {
             flash_set('errors', ['client.error.csrf' => true]);
             redirect('/?route=admin/organizations');
@@ -93,36 +146,114 @@ final class OrganizationController
 
         $id = (int) ($_POST['organization_id'] ?? 0);
         $orgModel = new Organization($this->db);
-        if ($orgModel->findById($id) === null) {
+        $existing = $orgModel->findById($id);
+        if ($existing === null) {
             flash_set('errors', ['org.error.not_found' => true]);
             redirect('/?route=admin/organizations');
         }
 
         $data = $this->normalizeOrg($_POST);
+        if ((string) $existing['type'] === Organization::TYPE_PRIME) {
+            $data['type'] = Organization::TYPE_PRIME;
+        }
         if ($data['name'] === '' || !in_array($data['type'], Organization::TYPES, true)) {
             flash_set('errors', ['org.error.invalid' => true]);
             redirect('/?route=admin/organizations/view&id=' . $id);
         }
+        if ($data['type'] === Organization::TYPE_PRIME
+            && (string) $existing['type'] !== Organization::TYPE_PRIME
+        ) {
+            flash_set('errors', ['org.error.prime_create' => true]);
+            redirect('/?route=admin/organizations/view&id=' . $id);
+        }
 
-        $orgModel->update($id, $data);
+        // Keep active flag unless explicitly toggled via deactivate/activate.
+        $data['is_active'] = !empty($existing['is_active']);
+
+        try {
+            $orgModel->update($id, $data);
+        } catch (RuntimeException) {
+            flash_set('errors', ['org.error.prime_create' => true]);
+            redirect('/?route=admin/organizations/view&id=' . $id);
+        }
+
         flash_set('admin_success', 'org_updated');
+        redirect('/?route=admin/organizations/view&id=' . $id);
+    }
+
+    public function deactivate(): void
+    {
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            flash_set('errors', ['client.error.csrf' => true]);
+            redirect('/?route=admin/organizations');
+        }
+
+        $id = (int) ($_POST['organization_id'] ?? 0);
+        $org = (new Organization($this->db))->findById($id);
+        if ($org === null) {
+            flash_set('errors', ['org.error.not_found' => true]);
+            redirect('/?route=admin/organizations');
+        }
+        if ((string) $org['type'] === Organization::TYPE_PRIME) {
+            flash_set('errors', ['org.error.prime_locked' => true]);
+            redirect('/?route=admin/organizations/view&id=' . $id);
+        }
+
+        $open = (new TicketOrganizationQuery($this->db))->countOpenForOrganization($id);
+        if ($open > 0) {
+            flash_set('errors', ['org.error.has_open_tickets' => true]);
+            redirect('/?route=admin/organizations/view&id=' . $id);
+        }
+
+        (new OrganizationsService($this->db))->deactivate($id);
+        flash_set('admin_success', 'org_deactivated');
+        redirect('/?route=admin/organizations/view&id=' . $id);
+    }
+
+    public function activate(): void
+    {
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            flash_set('errors', ['client.error.csrf' => true]);
+            redirect('/?route=admin/organizations');
+        }
+
+        $id = (int) ($_POST['organization_id'] ?? 0);
+        try {
+            (new OrganizationsService($this->db))->activate($id);
+        } catch (Throwable) {
+            flash_set('errors', ['org.error.not_found' => true]);
+            redirect('/?route=admin/organizations');
+        }
+        flash_set('admin_success', 'org_activated');
         redirect('/?route=admin/organizations/view&id=' . $id);
     }
 
     public function storeContact(): void
     {
-        $this->auth->requireLogin();
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
         if (!csrf_verify($_POST['_csrf'] ?? null)) {
             flash_set('errors', ['client.error.csrf' => true]);
             redirect('/?route=admin/organizations');
         }
 
         $orgId = (int) ($_POST['organization_id'] ?? 0);
+        $org = (new Organization($this->db))->findById($orgId);
         $name = trim((string) ($_POST['name'] ?? ''));
         $email = strtolower(trim((string) ($_POST['email'] ?? '')));
-        if ($orgId <= 0 || $name === '') {
+        $isPrimary = !empty($_POST['is_primary']);
+
+        if ($org === null || $orgId <= 0 || $name === '') {
             flash_set('errors', ['org.error.contact_invalid' => true]);
             redirect('/?route=admin/organizations/view&id=' . $orgId);
+        }
+
+        if ((string) $org['type'] === Organization::TYPE_DISTRIBUTOR && $isPrimary) {
+            if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                flash_set('errors', ['org.error.distributor_primary_email' => true]);
+                redirect('/?route=admin/organizations/view&id=' . $orgId);
+            }
         }
 
         (new Contact($this->db))->create([
@@ -131,7 +262,7 @@ final class OrganizationController
             'email' => $email,
             'phone' => trim((string) ($_POST['phone'] ?? '')),
             'job_title' => trim((string) ($_POST['job_title'] ?? '')),
-            'is_primary' => !empty($_POST['is_primary']),
+            'is_primary' => $isPrimary,
             'is_active' => true,
         ]);
         flash_set('admin_success', 'contact_created');

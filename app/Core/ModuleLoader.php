@@ -149,14 +149,28 @@ final class ModuleLoader
     private function allows(array $item, ?array $user): bool
     {
         $permission = (string) ($item['permission'] ?? 'public');
-        $role = is_array($user) ? (string) ($user['role'] ?? '') : '';
+        $roles = [];
+        if (is_array($user)) {
+            if (isset($user['roles']) && is_array($user['roles'])) {
+                foreach ($user['roles'] as $r) {
+                    if (is_string($r) && $r !== '') {
+                        $roles[] = $r;
+                    }
+                }
+            }
+            $primary = (string) ($user['role'] ?? '');
+            if ($primary !== '' && !in_array($primary, $roles, true)) {
+                $roles[] = $primary;
+            }
+        }
+        $has = static fn (string ...$needed): bool => array_intersect($needed, $roles) !== [];
 
         return match ($permission) {
             'public' => true,
-            'distributor' => $role === 'distributor',
-            'staff' => $role === 'admin' || $role === 'agent',
-            'operations' => $role === 'admin' || $role === 'agent' || $role === 'finance',
-            'admin' => $role === 'admin',
+            'distributor' => $has('distributor'),
+            'staff' => $has('admin', 'agent'),
+            'operations' => $has('admin', 'agent', 'finance'),
+            'admin' => $has('admin'),
             default => false,
         };
     }

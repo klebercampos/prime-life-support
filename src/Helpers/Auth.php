@@ -7,6 +7,7 @@ namespace App\Helpers;
 use App\Core\AuditLog;
 use App\Core\RateLimiter;
 use App\Models\User;
+use App\Modules\Users\Repositories\UserRole;
 use PDO;
 
 /**
@@ -40,6 +41,16 @@ final class Auth
             return null;
         }
 
+        // Keep combinable roles current without requiring re-login after admin changes.
+        $freshRoles = (new UserRole($this->db))->listForUser((int) $user['id']);
+        if ($freshRoles !== []) {
+            $user['roles'] = $freshRoles;
+            if (!in_array((string) ($user['role'] ?? ''), $freshRoles, true)) {
+                $user['role'] = $freshRoles[0];
+            }
+            $_SESSION[self::SESSION_USER] = $user;
+        }
+
         return $user;
     }
 
@@ -68,7 +79,32 @@ final class Auth
 
     public function isAdmin(): bool
     {
-        return $this->role() === self::ROLE_ADMIN;
+        return $this->hasRole([self::ROLE_ADMIN]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function roles(): array
+    {
+        $user = $this->user();
+        if ($user === null) {
+            return [];
+        }
+        $roles = $user['roles'] ?? null;
+        if (is_array($roles) && $roles !== []) {
+            $out = [];
+            foreach ($roles as $role) {
+                if (is_string($role) && $role !== '') {
+                    $out[] = $role;
+                }
+            }
+
+            return $out;
+        }
+        $role = $this->role();
+
+        return $role !== null && $role !== '' ? [$role] : [];
     }
 
     /**
@@ -76,8 +112,24 @@ final class Auth
      */
     public function hasRole(array $roles): bool
     {
-        $role = $this->role();
-        return $role !== null && in_array($role, $roles, true);
+        if ($roles === []) {
+            return true;
+        }
+        $mine = $this->roles();
+        if ($mine === []) {
+            return false;
+        }
+        // Admin inherits finance for permission checks.
+        if (in_array(self::ROLE_ADMIN, $mine, true) && in_array(self::ROLE_FINANCE, $roles, true)) {
+            return true;
+        }
+        foreach ($roles as $needed) {
+            if (in_array($needed, $mine, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -203,13 +255,7 @@ final class Auth
             session_regenerate_id(true);
         }
 
-        $_SESSION[self::SESSION_USER] = [
-            'id' => (int) $user['id'],
-            'name' => (string) $user['name'],
-            'email' => (string) $user['email'],
-            'role' => (string) $user['role'],
-            'must_change_password' => !empty($user['must_change_password']),
-        ];
+        $_SESSION[self::SESSION_USER] = $this->sessionPayload($user);
         $_SESSION[self::SESSION_LAST] = time();
     }
 
@@ -219,14 +265,40 @@ final class Auth
         if (empty($_SESSION[self::SESSION_USER]['id'])) {
             return;
         }
-        $_SESSION[self::SESSION_USER] = [
+        $_SESSION[self::SESSION_USER] = $this->sessionPayload($user);
+        $_SESSION[self::SESSION_LAST] = time();
+    }
+
+    /**
+     * @param array<string, mixed> $user
+     * @return array{id: int, name: string, email: string, role: string, roles: list<string>, must_change_password: bool}
+     */
+    private function sessionPayload(array $user): array
+    {
+        $roles = [];
+        if (isset($user['roles']) && is_array($user['roles'])) {
+            foreach ($user['roles'] as $role) {
+                if (is_string($role) && $role !== '') {
+                    $roles[] = $role;
+                }
+            }
+        }
+        if ($roles === []) {
+            $roles = (new UserRole($this->db))->listForUser((int) $user['id']);
+        }
+        if ($roles === [] && !empty($user['role'])) {
+            $roles = [(string) $user['role']];
+        }
+        $primary = (string) ($user['role'] ?? ($roles[0] ?? self::ROLE_AGENT));
+
+        return [
             'id' => (int) $user['id'],
             'name' => (string) $user['name'],
             'email' => (string) $user['email'],
-            'role' => (string) $user['role'],
+            'role' => $primary,
+            'roles' => array_values(array_unique($roles)),
             'must_change_password' => !empty($user['must_change_password']),
         ];
-        $_SESSION[self::SESSION_LAST] = time();
     }
 
     public function logout(): void

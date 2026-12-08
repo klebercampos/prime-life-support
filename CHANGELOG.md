@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Módulos Organizations e Users (Prompt 13): cadastro de organizações com tela própria de criação/edição, busca/filtros/paginação, desativação bloqueada com chamados abertos, contatos (e-mail principal obrigatório para distribuidor), tipos na mesma ordem (`prime`, `distributor`, `end_customer`) e Ativo como Sim/Não. Impossível criar segunda organização `prime`.
+- Papéis combináveis via tabela `user_roles` (migration expand a partir de `users.role`): admin/agent/finance, tela rápida para atribuir/remover `finance` com `audit_log`, ativar/desativar, redefinir senha por e-mail, forçar troca de senha, último acesso; impede remover o último admin. Cabeçalho da equipe fixo com `Voltar` visível e `scroll-padding-top`.
+- Migration `app/Modules/Users/migrations/202612082100_user_roles_expand`.
+- Teste `tests/test_organizations_users.php`.
+
 - Módulo Notifications (Prompt 12): homologação com **1 envio por destinatário real** (sem fanout), lista de teste em `settings` (fallback `app_settings`) mascarada na UI, status `skipped` para destinatário sem e-mail, e-mails de acesso prioritários (envio imediato, rate limit, sem token/código no histórico), RMA por evento, filtros/paginação/reenvio em lote, templates por idioma em `app/Modules/Notifications/templates/`.
 - Transporte `MAIL_DRIVER=smtp` (SMTP autenticado + TLS) com `brevo` preservado como padrão compatível; guia `docs/EMAIL.md` (SPF/DKIM/DMARC, cron/systemd, teste de entrega).
 - Migration `app/Modules/Notifications/migrations/202612082000_notifications_settings` (copia chaves de notificação para `settings`).
