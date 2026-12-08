@@ -9,6 +9,8 @@ declare(strict_types=1);
 /** @var array<string, mixed> $company */
 /** @var mixed $flash */
 /** @var array<string, bool> $errors */
+/** @var bool $previewMode */
+/** @var bool $canEditFinance */
 
 $rma = $rma ?? [];
 $items = $items ?? [];
@@ -17,6 +19,20 @@ $reasonCodes = $reasonCodes ?? \App\Models\Rma::REASON_CODES;
 $statuses = $statuses ?? \App\Models\Rma::STATUSES;
 $company = $company ?? [];
 $errors = $errors ?? [];
+$previewMode = !empty($previewMode);
+$canEditFinance = !empty($canEditFinance);
+$defaultReturnAddress = trim((string) ($company['address'] ?? ''));
+if ($defaultReturnAddress === '') {
+    $defaultReturnAddress = '5550 Glades Rd, Boca Raton, FL 33431, Suite 300';
+}
+$defaultReturnAttention = trim((string) ($company['attention'] ?? ''));
+if ($defaultReturnAttention === '') {
+    $defaultReturnAttention = 'Decio Júnior';
+}
+$defaultReturnPhone = trim((string) ($company['phone'] ?? ''));
+if ($defaultReturnPhone === '') {
+    $defaultReturnPhone = '346 6260672';
+}
 $reasonCodesInUse = [];
 
 if ($items === []) {
@@ -43,10 +59,23 @@ foreach ($items as $it) {
     <div class="no-print flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap gap-3">
             <a href="/?route=admin/ticket&amp;id=<?= (int) $rma['ticket_id'] ?>" class="link text-sm" data-i18n="common.back">Voltar</a>
-            <a href="/?route=rma/create&amp;ticket_id=<?= (int) $rma['ticket_id'] ?>" class="link text-sm" data-i18n="admin.generate_rma">Gerar RMA</a>
+            <?php if (!$previewMode): ?>
+                <a href="/?route=rma/create&amp;ticket_id=<?= (int) $rma['ticket_id'] ?>" class="link text-sm" data-i18n="admin.generate_rma">Gerar RMA</a>
+            <?php endif; ?>
         </div>
-        <button type="button" onclick="window.print()" class="btn btn-primary" data-i18n="rma.print">Imprimir / Salvar PDF</button>
+        <?php if (!$previewMode): ?>
+            <button type="button" onclick="window.print()" class="btn btn-primary" data-i18n="rma.print">Imprimir / Salvar PDF</button>
+        <?php endif; ?>
     </div>
+    <?php if ($previewMode): ?>
+        <form method="post" action="/?route=rma/store" class="no-print card p-4 flex flex-wrap gap-3">
+            <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+            <input type="hidden" name="ticket_id" value="<?= (int) $rma['ticket_id'] ?>">
+            <p class="text-sm">Pré-visualização do documento. Revise e confirme a emissão.</p>
+            <button type="button" onclick="window.history.back()" class="btn btn-ghost">Editar</button>
+            <button type="submit" class="btn btn-accent">Confirmar e emitir</button>
+        </form>
+    <?php endif; ?>
 
     <?php if ($errors !== []): ?>
         <div class="no-print alert alert-error" role="alert">
@@ -71,8 +100,8 @@ foreach ($items as $it) {
             </div>
             <div class="rma-doc__contacts">
                 <p><span data-i18n="client.email">E-mail</span>: support@primelifescience.com</p>
-                <p><span data-i18n="rma.attention">Attention</span>: <?= e((string) ($rma['attention_to'] ?: ($company['attention'] ?? 'Decio Júnior'))) ?></p>
-                <p><span data-i18n="client.phone">Phone</span>: <?= e(format_phone('346 6260672')) ?></p>
+                <p><span data-i18n="rma.attention">Attention</span>: <?= e((string) ($rma['attention_to'] ?: $defaultReturnAttention)) ?></p>
+                <p><span data-i18n="client.phone">Phone</span>: <?= e(format_phone($defaultReturnPhone)) ?></p>
             </div>
         </header>
 
@@ -197,14 +226,18 @@ foreach ($items as $it) {
 
         <section class="rma-doc__ship">
             <h2 data-i18n="rma.ship_to">Ship-to / Return Address</h2>
-            <p><strong>Prime Life</strong> — 5550 Glades Rd, Boca Raton, FL 33431, Suite 300</p>
+            <?php $ship = is_array($rma['snapshot']['return_address'] ?? null) ? $rma['snapshot']['return_address'] : []; ?>
+            <p><strong>Prime Life</strong> — <?= e((string) (($ship['line1'] ?? '') !== '' ? $ship['line1'] : $defaultReturnAddress)) ?></p>
             <p>
-                <span data-i18n="rma.contact_person">Contact Person</span>: Décio Júnior
+                <span data-i18n="rma.contact_person">Contact Person</span>: <?= e((string) (($ship['attention'] ?? '') !== '' ? $ship['attention'] : $defaultReturnAttention)) ?>
                 |
-                <span data-i18n="rma.contact_info">Contact Information</span>: 346 6260672
+                <span data-i18n="rma.contact_info">Contact Information</span>: <?= e((string) (($ship['phone'] ?? '') !== '' ? $ship['phone'] : $defaultReturnPhone)) ?>
                 |
                 <span data-i18n="rma.receiving_hours">Receiving Hours</span>: Mon - Fri 9 AM - 5 PM
             </p>
+            <?php if (!empty($rma['snapshot']['return_address_reason'])): ?>
+                <p><strong>Justification:</strong> <?= e((string) $rma['snapshot']['return_address_reason']) ?></p>
+            <?php endif; ?>
             <p class="rma-doc__protocol">
                 <span data-i18n="client.protocol">Protocolo</span>: <?= e((string) $rma['protocol']) ?>
             </p>
@@ -220,6 +253,14 @@ foreach ($items as $it) {
         <section class="rma-doc__block">
             <h2 data-i18n="rma.special_comments">Comments / Special Instructions</h2>
             <p class="rma-doc__value rma-doc__value--wrap"><?= e((string) (($rma['special_comments'] ?? $rma['comments']) ?: '—')) ?></p>
+        </section>
+        <section class="rma-doc__block">
+            <h2>Shipment</h2>
+            <div class="rma-doc__grid rma-doc__grid--3">
+                <div><span class="rma-doc__label">Declared Value</span><span class="rma-doc__value"><?= e((string) (($rma['declared_value'] ?? '') !== '' ? $rma['declared_value'] : ($rma['snapshot']['shipping']['declared_value'] ?? '—'))) ?></span></div>
+                <div><span class="rma-doc__label">Freight Payer</span><span class="rma-doc__value"><?= e((string) (($rma['freight_payer'] ?? '') !== '' ? $rma['freight_payer'] : ($rma['snapshot']['shipping']['freight_payer'] ?? '—'))) ?></span></div>
+                <div class="rma-span-3"><span class="rma-doc__label">Customs Notes</span><span class="rma-doc__value rma-doc__value--wrap"><?= e((string) (($rma['customs_notes'] ?? '') !== '' ? $rma['customs_notes'] : ($rma['snapshot']['shipping']['customs_notes'] ?? '—'))) ?></span></div>
+            </div>
         </section>
 
         <section class="rma-doc__block">
@@ -291,6 +332,7 @@ foreach ($items as $it) {
                         <?php endforeach; ?>
                     </select>
                 </label>
+                <?php if ($canEditFinance): ?>
                 <label class="block">
                     <span class="mb-1 block text-sm font-medium" data-i18n="rma.item_returned">Item Returned</span>
                     <select name="item_returned" class="form-input">
@@ -341,6 +383,7 @@ foreach ($items as $it) {
                     <span class="mb-1 block text-sm font-medium" data-i18n="rma.financial_comments">Financial Comments</span>
                     <textarea name="financial_comments" rows="2" class="form-input"><?= e((string) ($rma['financial_comments'] ?? '')) ?></textarea>
                 </label>
+                <?php endif; ?>
             </div>
             <?php if ($items !== []): ?>
                 <div class="space-y-2">

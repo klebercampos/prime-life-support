@@ -135,9 +135,12 @@ try {
     $pdo = connectDatabase($config, $testDatabase);
     Settings::setConnection($pdo);
 
+    $expectedMigrations = count(glob($root . '/database/migrations/*.php') ?: [])
+        + count(glob($root . '/app/Modules/*/migrations/*.php') ?: []);
+
     $pretend = new Migrator($pdo, $root);
     $preview = $pretend->up(true);
-    assertTrue(count($preview) === 7, 'Pretend lista as 7 migrations');
+    assertTrue(count($preview) === $expectedMigrations, 'Pretend lista as ' . $expectedMigrations . ' migrations');
     assertTrue($preview[0]['action'] === 'pretend', 'Pretend executaria a baseline em banco vazio');
     assertTrue(!tableExists($pdo, 'customers'), 'Pretend não cria tabelas');
     assertTrue(!tableExists($pdo, 'schema_migrations'), 'Pretend não cria schema_migrations');
@@ -149,7 +152,7 @@ try {
 
     $migrator = new Migrator($pdo, $root);
     $applied = $migrator->up();
-    assertTrue(count($applied) === 7, 'up em banco novo aplica 7 migrations');
+    assertTrue(count($applied) === $expectedMigrations, 'up em banco novo aplica ' . $expectedMigrations . ' migrations');
     assertTrue($applied[0]['action'] === 'executed' && $applied[0]['batch'] === 1, 'Baseline executada no lote 1');
     assertTrue(
         $applied[1]['batch'] === 2 && $applied[2]['batch'] === 2 && $applied[3]['batch'] === 2 && $applied[4]['batch'] === 2,
@@ -170,7 +173,10 @@ try {
 
     $again = $migrator->up();
     assertTrue($again === [], 'Segundo up é idempotente');
-    assertTrue((int) scalar($pdo, 'SELECT COUNT(*) FROM schema_migrations') === 7, 'Idempotência não duplica schema_migrations');
+    assertTrue(
+        (int) scalar($pdo, 'SELECT COUNT(*) FROM schema_migrations') === $expectedMigrations,
+        'Idempotência não duplica schema_migrations'
+    );
 
     $pdo->exec(
         "INSERT INTO customers (company_name, contact_person, email, phone, address, city, state, zip_code)
@@ -238,7 +244,10 @@ try {
     assertTrue(scalar($pdo, "SELECT company_name FROM customers WHERE id = {$customerId}") === 'Baseline Co', 'Dados da baseline seguem após o segundo down');
 
     $reapplied = $migrator->up();
-    assertTrue(count($reapplied) === 6 && $reapplied[0]['batch'] === 2, 'Novo up reaplica só o lote posterior à baseline');
+    assertTrue(
+        count($reapplied) === ($expectedMigrations - 1) && $reapplied[0]['batch'] === 2,
+        'Novo up reaplica só o lote posterior à baseline'
+    );
     assertTrue(dataType($pdo, 'tickets', 'status') === 'varchar', 'Reaplicar volta o status para VARCHAR');
     assertTrue(scalar($pdo, "SELECT status FROM tickets WHERE protocol = 'MIG-KEEP-1'") === 'Em Análise', 'Reaplicar não perde o status');
     assertTrue(Settings::get('module.rma.enabled', '0') === '0', 'A flag removida no down não volta sozinha');
@@ -289,8 +298,15 @@ try {
     $existingApplied = $existing->up();
     assertTrue(($existingApplied[0]['action'] ?? '') === 'stamped', 'Baseline em banco existente é apenas carimbada');
     assertTrue(($existingApplied[0]['migration'] ?? '') === '202612062000_baseline', 'A migration carimbada é a baseline');
-    assertTrue(showCreate($pdo, 'customers') === $beforeCustomers, 'A tabela customers não foi recriada nem alterada');
-    assertTrue(str_contains(showCreate($pdo, 'customers'), 'probe_keep'), 'Coluna extra do banco existente permanece');
+    $afterCustomers = showCreate($pdo, 'customers');
+    // Later migrations may add indexes (e.g. dashboard), but must not drop/rebuild the table.
+    assertTrue(
+        str_contains($beforeCustomers, 'probe_keep')
+        && str_contains($afterCustomers, 'probe_keep')
+        && str_contains($afterCustomers, '`company_name`'),
+        'A tabela customers não foi recriada nem alterada'
+    );
+    assertTrue(str_contains($afterCustomers, 'probe_keep'), 'Coluna extra do banco existente permanece');
     assertTrue((int) scalar($pdo, 'SELECT COUNT(*) FROM tickets') === $beforeTicketCount, 'Nenhuma linha de ticket foi removida');
     assertTrue(scalar($pdo, "SELECT company_name FROM customers WHERE id = {$keepId}") === 'Keep Me', 'O cliente existente permanece');
     assertTrue(scalar($pdo, "SELECT status FROM tickets WHERE protocol = 'MIG-EXISTING'") === 'Em Análise', 'O status existente permanece após o expand');

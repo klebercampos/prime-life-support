@@ -7,6 +7,7 @@ namespace App\Modules\Rma\Repositories;
 use App\Core\ValueSet;
 use PDO;
 use RuntimeException;
+use Throwable;
 
 final class Rma
 {
@@ -15,14 +16,9 @@ final class Rma
     public const STATUSES = [
         'draft',
         'issued',
-        'awaiting_shipment',
         'in_transit',
         'received',
-        'under_evaluation',
-        'replacement_approved',
-        'credit_approved',
-        'returned_repaired',
-        'closed',
+        'completed',
         'cancelled',
     ];
 
@@ -48,24 +44,90 @@ final class Rma
      */
     public function generateNumber(): string
     {
+        $this->ensureSequenceTable();
+
+        return (string) max(1001, $this->currentMaxNumber() + 1);
+    }
+
+    public function reserveNextNumber(): string
+    {
+        $this->ensureSequenceTable();
+        $startedTx = !$this->db->inTransaction();
+        if ($startedTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $next = max(1001, $this->currentMaxNumber(true) + 1);
+            if ($this->hasSequenceTable()) {
+                $update = $this->db->prepare(
+                    'UPDATE `rma_number_sequence` SET `last_number` = GREATEST(`last_number`, :next) WHERE `id` = 1'
+                );
+                $update->execute(['next' => $next]);
+            }
+            if ($startedTx) {
+                $this->db->commit();
+            }
+
+            return (string) $next;
+        } catch (Throwable $e) {
+            if ($startedTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    private function currentMaxNumber(bool $forUpdate = false): int
+    {
+        $seq = 1000;
+        if ($this->hasSequenceTable()) {
+            $sql = 'SELECT `last_number` FROM `rma_number_sequence` WHERE `id` = 1';
+            if ($forUpdate) {
+                $sql .= ' FOR UPDATE';
+            }
+            $stmt = $this->db->query($sql);
+            $seq = (int) ($stmt->fetchColumn() ?: 1000);
+        }
+
         $stmt = $this->db->query(
             "SELECT MAX(CAST(rma_number AS UNSIGNED)) FROM rma_records
              WHERE rma_number REGEXP '^[0-9]+$'"
         );
-        $last = $stmt->fetchColumn();
+        $existing = $stmt->fetchColumn();
+        $fromRecords = ($existing !== false && $existing !== null) ? (int) $existing : 1000;
 
-        $next = 1001;
-        if ($last !== false && $last !== null && (int) $last >= 1001) {
-            $next = ((int) $last) + 1;
-        }
-
-        return (string) $next;
+        return max($seq, $fromRecords);
     }
 
     /**
      * @param array<string, mixed> $data
      */
     public function create(array $data): int
+    {
+        $startedTx = !$this->db->inTransaction();
+        if ($startedTx) {
+            $this->db->beginTransaction();
+        }
+
+        try {
+            $id = $this->insertRecord($data);
+            if ($startedTx) {
+                $this->db->commit();
+            }
+
+            return $id;
+        } catch (Throwable $e) {
+            if ($startedTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function insertRecord(array $data): int
     {
         $reason = (int) $data['reason_code'];
         if (!isset(self::REASON_CODES[$reason])) {
@@ -119,24 +181,52 @@ final class Rma
             $snapshot = json_encode($snapshot, JSON_UNESCAPED_UNICODE);
         }
 
-        $linkEquipment = $this->hasEquipmentColumn();
-        $equipmentColumn = $linkEquipment ? ', equipment_id' : '';
-        $equipmentValue = $linkEquipment
-            ? ', (SELECT equipment_id FROM tickets WHERE id = :ticket_id_for_equipment)'
-            : '';
+        $linkEquipment = $this->hasColumn('equipment_id');
+        $hasReturnOverrideJson = $this->hasColumn('return_address_override_json');
+        $hasReturnOverrideReason = $this->hasColumn('return_address_override_reason');
+        $hasDeclaredValue = $this->hasColumn('declared_value');
+        $hasFreightPayer = $this->hasColumn('freight_payer');
+        $hasCustomsNotes = $this->hasColumn('customs_notes');
+
+        $extraCols = '';
+        $extraVals = '';
+        if ($hasReturnOverrideJson) {
+            $extraCols .= ', return_address_override_json';
+            $extraVals .= ', :return_address_override_json';
+        }
+        if ($hasReturnOverrideReason) {
+            $extraCols .= ', return_address_override_reason';
+            $extraVals .= ', :return_address_override_reason';
+        }
+        if ($hasDeclaredValue) {
+            $extraCols .= ', declared_value';
+            $extraVals .= ', :declared_value';
+        }
+        if ($hasFreightPayer) {
+            $extraCols .= ', freight_payer';
+            $extraVals .= ', :freight_payer';
+        }
+        if ($hasCustomsNotes) {
+            $extraCols .= ', customs_notes';
+            $extraVals .= ', :customs_notes';
+        }
+        if ($linkEquipment) {
+            $extraCols .= ', equipment_id';
+            $extraVals .= ', (SELECT equipment_id FROM tickets WHERE id = :ticket_id_for_equipment)';
+        }
         $stmt = $this->db->prepare(
-            'INSERT INTO rma_records
-            (rma_number, ticket_id, company_organization_id, snapshot_json, date_issued, processed_by, attention_to,
+            'INSERT INTO rma_records (
+             rma_number, ticket_id, company_organization_id, snapshot_json, date_issued, processed_by, attention_to,
              quantity, po_number, reason_code, action_required, comments, special_comments, financial_comments,
              item_returned, date_received, credit_issued, credit_amount, credit_date_issued, credit_issued_by,
              transaction_number, status, version, parent_rma_id, revision_reason,
-             shipping_carrier, tracking_number, shipped_at, evaluated_at, evaluation_notes' . $equipmentColumn . ')
-            VALUES
-            (:rma_number, :ticket_id, :company_organization_id, :snapshot_json, :date_issued, :processed_by, :attention_to,
+             shipping_carrier, tracking_number, shipped_at, evaluated_at, evaluation_notes' . $extraCols . ')
+            VALUES (
+             :rma_number, :ticket_id, :company_organization_id, :snapshot_json, :date_issued, :processed_by, :attention_to,
              :quantity, :po_number, :reason_code, :action_required, :comments, :special_comments, :financial_comments,
              :item_returned, :date_received, :credit_issued, :credit_amount, :credit_date_issued, :credit_issued_by,
              :transaction_number, :status, :version, :parent_rma_id, :revision_reason,
-             :shipping_carrier, :tracking_number, :shipped_at, :evaluated_at, :evaluation_notes' . $equipmentValue . ')'
+             :shipping_carrier, :tracking_number, :shipped_at, :evaluated_at, :evaluation_notes' . $extraVals . ')'
         );
 
         $params = [
@@ -145,8 +235,8 @@ final class Rma
             'company_organization_id' => $data['company_organization_id'] ?? null,
             'snapshot_json' => $snapshot,
             'date_issued' => $data['date_issued'],
-            'processed_by' => $data['processed_by'] ?? 'Kleber Campos',
-            'attention_to' => $data['attention_to'] ?? 'Decio Júnior',
+            'processed_by' => $data['processed_by'] ?? '',
+            'attention_to' => $data['attention_to'] ?? '',
             'quantity' => (int) ($data['quantity'] ?? 1),
             'po_number' => ($data['po_number'] ?? '') !== '' ? $data['po_number'] : null,
             'reason_code' => $reason,
@@ -171,6 +261,23 @@ final class Rma
             'evaluated_at' => ($data['evaluated_at'] ?? '') !== '' ? $data['evaluated_at'] : null,
             'evaluation_notes' => ($data['evaluation_notes'] ?? '') !== '' ? $data['evaluation_notes'] : null,
         ];
+        if ($hasReturnOverrideJson) {
+            $params['return_address_override_json'] = isset($data['return_address_override']) && is_array($data['return_address_override'])
+                ? json_encode($data['return_address_override'], JSON_UNESCAPED_UNICODE)
+                : null;
+        }
+        if ($hasReturnOverrideReason) {
+            $params['return_address_override_reason'] = ($data['return_address_override_reason'] ?? '') !== '' ? $data['return_address_override_reason'] : null;
+        }
+        if ($hasDeclaredValue) {
+            $params['declared_value'] = ($data['declared_value'] ?? '') !== '' ? $data['declared_value'] : null;
+        }
+        if ($hasFreightPayer) {
+            $params['freight_payer'] = ($data['freight_payer'] ?? '') !== '' ? $data['freight_payer'] : null;
+        }
+        if ($hasCustomsNotes) {
+            $params['customs_notes'] = ($data['customs_notes'] ?? '') !== '' ? $data['customs_notes'] : null;
+        }
         if ($linkEquipment) {
             $params['ticket_id_for_equipment'] = $data['ticket_id'];
         }
@@ -292,7 +399,7 @@ final class Rma
         $allowed = [
             'status', 'item_returned', 'date_received', 'credit_issued', 'credit_amount',
             'credit_date_issued', 'credit_issued_by', 'transaction_number', 'financial_comments',
-            'shipping_carrier', 'tracking_number', 'shipped_at', 'evaluated_at', 'evaluation_notes',
+            'shipping_carrier', 'tracking_number', 'declared_value', 'freight_payer', 'customs_notes', 'shipped_at', 'evaluated_at', 'evaluation_notes',
         ];
         $sets = [];
         $params = ['id' => $id];
@@ -300,7 +407,9 @@ final class Rma
             if (!array_key_exists($key, $fields)) {
                 continue;
             }
-            $sets[] = "{$key} = :{$key}";
+            if (in_array($key, ['declared_value', 'freight_payer', 'customs_notes'], true) && !$this->hasColumn($key)) {
+                continue;
+            }
             $value = $fields[$key];
             if ($value === '') {
                 $value = null;
@@ -311,6 +420,7 @@ final class Rma
             if (in_array($key, ['item_returned', 'credit_issued'], true) && $value !== null) {
                 ValueSet::assert('yes_no', (string) $value);
             }
+            $sets[] = "{$key} = :{$key}";
             $params[$key] = $value;
         }
         if ($sets === []) {
@@ -395,9 +505,43 @@ final class Rma
 
     private function hasEquipmentColumn(): bool
     {
+        return $this->hasColumn('equipment_id');
+    }
+
+    private function hasColumn(string $column): bool
+    {
         $stmt = $this->db->prepare(
             'SELECT COUNT(*) FROM information_schema.COLUMNS
-             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'rma_records\' AND COLUMN_NAME = \'equipment_id\''
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'rma_records\' AND COLUMN_NAME = :c'
+        );
+        $stmt->execute(['c' => $column]);
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    /**
+     * Creates the sequence table only when missing and no outer transaction is open.
+     * DDL would otherwise implicitly commit and break nested/test transactions.
+     */
+    private function ensureSequenceTable(): void
+    {
+        if ($this->hasSequenceTable() || $this->db->inTransaction()) {
+            return;
+        }
+        $this->db->exec(
+            'CREATE TABLE IF NOT EXISTS `rma_number_sequence` (
+                `id` tinyint unsigned NOT NULL,
+                `last_number` int unsigned NOT NULL DEFAULT 1000,
+                PRIMARY KEY (`id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+        );
+        $this->db->exec('INSERT IGNORE INTO `rma_number_sequence` (`id`, `last_number`) VALUES (1, 1000)');
+    }
+
+    private function hasSequenceTable(): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT COUNT(*) FROM information_schema.TABLES
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'rma_number_sequence\''
         );
         $stmt->execute();
 

@@ -87,7 +87,7 @@ final class DashboardMetrics
              FROM tickets t
              LEFT JOIN rma_records r ON r.ticket_id = t.id
              WHERE (t.status_code IS NULL OR t.status_code <> 'unverified')
-               AND (t.status_code = 'in_progress' OR t.status = 'Aguardando Envio RMA' OR r.id IS NOT NULL)"
+               AND (r.status IN ('issued','in_transit','received') OR r.id IS NOT NULL)"
         );
     }
 

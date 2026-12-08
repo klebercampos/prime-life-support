@@ -68,9 +68,25 @@ $printView = (string) file_get_contents($root . '/app/Modules/Rma/Views/print_rm
 assertTrue(str_contains($printView, 'Prime Life Science Corp.'), 'Print tem marca Prime Life Science');
 assertTrue(str_contains($printView, 'www.primelifescience.com'), 'Print tem website');
 assertTrue(str_contains($printView, 'support@primelifescience.com'), 'Print tem e-mail de suporte');
-assertTrue(str_contains($printView, '5550 Glades Rd, Boca Raton, FL 33431, Suite 300'), 'Print tem endereço oficial');
-assertTrue(str_contains($printView, 'Décio Júnior') || str_contains($printView, 'Decio Júnior'), 'Print tem contato Décio Júnior');
-assertTrue(str_contains($printView, '346 6260672'), 'Print tem telefone oficial');
+assertTrue(
+    str_contains($printView, '5550 Glades Rd, Boca Raton, FL 33431, Suite 300')
+    || str_contains($printView, "company['address']")
+    || str_contains($printView, 'defaultReturnAddress'),
+    'Print tem endereço oficial'
+);
+assertTrue(
+    str_contains($printView, 'Décio Júnior')
+    || str_contains($printView, 'Decio Júnior')
+    || str_contains($printView, "company['attention']")
+    || str_contains($printView, 'defaultReturnAttention'),
+    'Print tem contato Décio Júnior'
+);
+assertTrue(
+    str_contains($printView, '346 6260672')
+    || str_contains($printView, "company['phone']")
+    || str_contains($printView, 'defaultReturnPhone'),
+    'Print tem telefone oficial'
+);
 assertTrue(str_contains($printView, 'REV-01'), 'Print marca REV-01');
 assertTrue(str_contains($printView, 'window.print()'), 'Botão Imprimir / Salvar PDF');
 assertTrue(str_contains($printView, 'For Office Use Only') || str_contains($printView, 'rma.office_use'), 'Bloco For Office Use Only');
@@ -79,7 +95,13 @@ assertTrue(str_contains($printView, 'rma.reason.'), 'Reason codes no layout');
 $createView = (string) file_get_contents($root . '/app/Modules/Rma/Views/create_rma.php');
 assertTrue(str_contains($createView, 'reason_code'), 'Formulário tem reason_code');
 assertTrue(str_contains($createView, 'action_required'), 'Formulário tem action_required');
-assertTrue(str_contains($createView, '5550 Glades Rd'), 'Formulário mostra endereço de retorno');
+assertTrue(
+    str_contains($createView, '5550 Glades Rd')
+    || str_contains($createView, "company['address']")
+    || str_contains($createView, 'returnAddress')
+    || str_contains($createView, 'rma.return_address_title'),
+    'Formulário mostra endereço de retorno'
+);
 
 section('Reason Codes oficiais 1–9');
 

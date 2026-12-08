@@ -12,6 +12,7 @@ use App\Models\Rma;
 use App\Models\RmaItem;
 use App\Models\Ticket;
 use App\Models\TicketEvent;
+use App\Modules\Dashboard\Services\StaffAccess;
 use PDO;
 use Throwable;
 
@@ -60,6 +61,63 @@ final class RmaController
         require dirname(__DIR__, 4) . '/views/layout/footer.php';
     }
 
+    public function preview(): void
+    {
+        $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        if (!csrf_verify($_POST['_csrf'] ?? null)) {
+            flash_set('errors', ['client.error.csrf' => true]);
+            redirect('/?route=admin');
+        }
+
+        $ticketId = (int) ($_POST['ticket_id'] ?? 0);
+        $ticket = (new Ticket($this->db))->findById($ticketId);
+        if ($ticket === null) {
+            flash_set('errors', ['admin.error.not_found' => true]);
+            redirect('/?route=admin');
+        }
+
+        $orgId = (int) ($_POST['company_organization_id'] ?? 0);
+        $organization = $orgId > 0 ? (new Organization($this->db))->findById($orgId) : null;
+        $overrides = [
+            'company_name' => trim((string) ($_POST['snapshot_company_name'] ?? '')),
+            'account_number' => trim((string) ($_POST['snapshot_account_number'] ?? '')),
+            'requested_by' => trim((string) ($_POST['snapshot_requested_by'] ?? '')),
+            'email' => trim((string) ($_POST['snapshot_email'] ?? '')),
+            'phone' => trim((string) ($_POST['snapshot_phone'] ?? '')),
+            'address' => trim((string) ($_POST['snapshot_address'] ?? '')),
+            'city' => trim((string) ($_POST['snapshot_city'] ?? '')),
+            'state' => trim((string) ($_POST['snapshot_state'] ?? '')),
+            'zip_code' => trim((string) ($_POST['snapshot_zip_code'] ?? '')),
+        ];
+        $snapshot = Rma::buildSnapshot($organization, $ticket, $overrides);
+        $items = $this->parseItems($_POST, $ticket);
+        $data = $this->buildIssueData($_POST, $ticketId, $organization, $snapshot, $items);
+        $errors = $this->validateIssue($data, $snapshot, $items);
+        if ($errors !== []) {
+            flash_set('errors', $errors);
+            flash_set('old', array_merge($data, $overrides, ['company_organization_id' => $orgId, 'items' => $items]));
+            redirect('/?route=rma/create&ticket_id=' . $ticketId);
+        }
+
+        $_SESSION['rma_preview'] = ['data' => $data, 'items' => $items];
+        $rma = array_merge($data, ['id' => 0, 'rma_number' => $data['rma_number_preview'], 'protocol' => $ticket['protocol']]);
+        $versions = [];
+        $reasonCodes = Rma::REASON_CODES;
+        $statuses = Rma::STATUSES;
+        $company = $this->config['company'] ?? [];
+        $flash = null;
+        $errors = [];
+        $pageTitle = 'Preview RMA | Prime Life Science';
+        $currentPath = 'admin';
+        $config = $this->config;
+        $printMode = false;
+        $previewMode = true;
+        $canEditFinance = false;
+        require dirname(__DIR__, 4) . '/views/layout/header.php';
+        require dirname(__DIR__) . '/Views/print_rma.php';
+        require dirname(__DIR__, 4) . '/views/layout/footer.php';
+    }
+
     public function store(): void
     {
         $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
@@ -77,45 +135,36 @@ final class RmaController
             redirect('/?route=admin');
         }
 
-        $orgId = (int) ($_POST['company_organization_id'] ?? 0);
-        $orgModel = new Organization($this->db);
-        $organization = $orgId > 0 ? $orgModel->findById($orgId) : null;
+        $preview = $_SESSION['rma_preview'] ?? null;
+        if (is_array($preview) && (int) (($preview['data']['ticket_id'] ?? 0)) === $ticketId && !isset($_POST['item_reason_code'])) {
+            $data = is_array($preview['data'] ?? null) ? $preview['data'] : [];
+            $items = is_array($preview['items'] ?? null) ? $preview['items'] : [];
+            $orgId = (int) ($data['company_organization_id'] ?? 0);
+            $overrides = [];
+            $snapshot = is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [];
+        } else {
+            $orgId = (int) ($_POST['company_organization_id'] ?? 0);
+            $orgModel = new Organization($this->db);
+            $organization = $orgId > 0 ? $orgModel->findById($orgId) : null;
 
-        $overrides = [
-            'company_name' => trim((string) ($_POST['snapshot_company_name'] ?? '')),
-            'account_number' => trim((string) ($_POST['snapshot_account_number'] ?? '')),
-            'requested_by' => trim((string) ($_POST['snapshot_requested_by'] ?? '')),
-            'email' => trim((string) ($_POST['snapshot_email'] ?? '')),
-            'phone' => trim((string) ($_POST['snapshot_phone'] ?? '')),
-            'fax' => trim((string) ($_POST['snapshot_fax'] ?? '')),
-            'address' => trim((string) ($_POST['snapshot_address'] ?? '')),
-            'city' => trim((string) ($_POST['snapshot_city'] ?? '')),
-            'state' => trim((string) ($_POST['snapshot_state'] ?? '')),
-            'zip_code' => trim((string) ($_POST['snapshot_zip_code'] ?? '')),
-        ];
+            $overrides = [
+                'company_name' => trim((string) ($_POST['snapshot_company_name'] ?? '')),
+                'account_number' => trim((string) ($_POST['snapshot_account_number'] ?? '')),
+                'requested_by' => trim((string) ($_POST['snapshot_requested_by'] ?? '')),
+                'email' => trim((string) ($_POST['snapshot_email'] ?? '')),
+                'phone' => trim((string) ($_POST['snapshot_phone'] ?? '')),
+                'fax' => trim((string) ($_POST['snapshot_fax'] ?? '')),
+                'address' => trim((string) ($_POST['snapshot_address'] ?? '')),
+                'city' => trim((string) ($_POST['snapshot_city'] ?? '')),
+                'state' => trim((string) ($_POST['snapshot_state'] ?? '')),
+                'zip_code' => trim((string) ($_POST['snapshot_zip_code'] ?? '')),
+            ];
 
-        $snapshot = Rma::buildSnapshot($organization, $ticket, $overrides);
-        $items = $this->parseItems($_POST, $ticket);
+            $snapshot = Rma::buildSnapshot($organization, $ticket, $overrides);
+            $items = $this->parseItems($_POST, $ticket);
 
-        $data = [
-            'ticket_id' => $ticketId,
-            'company_organization_id' => $organization['id'] ?? null,
-            'snapshot' => $snapshot,
-            'date_issued' => trim((string) ($_POST['date_issued'] ?? date('Y-m-d'))),
-            'processed_by' => trim((string) ($_POST['processed_by'] ?? 'Kleber Campos')),
-            'attention_to' => trim((string) ($_POST['attention_to'] ?? 'Decio Júnior')),
-            'special_comments' => trim((string) ($_POST['special_comments'] ?? ($_POST['comments'] ?? ''))),
-            'financial_comments' => trim((string) ($_POST['financial_comments'] ?? '')),
-            'item_returned' => trim((string) ($_POST['item_returned'] ?? 'No')),
-            'date_received' => trim((string) ($_POST['date_received'] ?? '')),
-            'credit_issued' => trim((string) ($_POST['credit_issued'] ?? 'No')),
-            'credit_amount' => trim((string) ($_POST['credit_amount'] ?? '')),
-            'credit_date_issued' => trim((string) ($_POST['credit_date_issued'] ?? '')),
-            'credit_issued_by' => trim((string) ($_POST['credit_issued_by'] ?? '')),
-            'transaction_number' => trim((string) ($_POST['transaction_number'] ?? '')),
-            'status' => 'issued',
-            'version' => 1,
-        ];
+            $data = $this->buildIssueData($_POST, $ticketId, $organization, $snapshot, $items);
+        }
 
         // Header mirrors first item for legacy columns
         $first = $items[0] ?? null;
@@ -145,7 +194,7 @@ final class RmaController
         try {
             $this->db->beginTransaction();
 
-            $rmaNumber = $rmaModel->generateNumber();
+            $rmaNumber = $rmaModel->reserveNextNumber();
             $rmaId = $rmaModel->create(array_merge($data, [
                 'rma_number' => $rmaNumber,
                 'comments' => $data['special_comments'],
@@ -164,11 +213,6 @@ final class RmaController
                     'action_required' => $item['action_required'],
                     'replacement_serial_number' => $item['replacement_serial_number'] ?? null,
                 ]);
-            }
-
-            // Do NOT close the ticket — only advance workflow when not already concluded.
-            if (($ticket['status'] ?? '') !== 'Aguardando Envio RMA' && ($ticket['status'] ?? '') !== 'Concluído') {
-                $ticketModel->updateStatus($ticketId, 'Aguardando Envio RMA');
             }
 
             if (empty($ticket['assigned_to'])) {
@@ -204,7 +248,8 @@ final class RmaController
                 'rma',
                 (string) $rmaId,
                 null,
-                'rma_number=' . $rmaNumber . '; ticket_id=' . $ticketId . '; items=' . count($items),
+                'rma_number=' . $rmaNumber . '; ticket_id=' . $ticketId . '; items=' . count($items)
+                    . (!empty($data['return_address_override']) ? '; return_override=1; reason=' . (string) ($data['return_address_override_reason'] ?? '') : ''),
                 (int) ($authUser['id'] ?? 0),
                 (string) ($authUser['email'] ?? ''),
                 client_ip()
@@ -225,13 +270,14 @@ final class RmaController
             'rma_number' => $rmaNumber,
             'ticket_id' => $ticketId,
         ]);
+        unset($_SESSION['rma_preview']);
 
         redirect('/?route=rma/print&id=' . $rmaId);
     }
 
     public function revise(): void
     {
-        $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT, Auth::ROLE_FINANCE]);
         if (!csrf_verify($_POST['_csrf'] ?? null)) {
             flash_set('errors', ['client.error.csrf' => true]);
             redirect('/?route=admin');
@@ -366,20 +412,23 @@ final class RmaController
 
         $fields = [
             'status' => trim((string) ($_POST['status'] ?? '')),
-            'item_returned' => trim((string) ($_POST['item_returned'] ?? '')),
-            'date_received' => trim((string) ($_POST['date_received'] ?? '')),
-            'credit_issued' => trim((string) ($_POST['credit_issued'] ?? '')),
-            'credit_amount' => trim((string) ($_POST['credit_amount'] ?? '')),
-            'credit_date_issued' => trim((string) ($_POST['credit_date_issued'] ?? '')),
-            'credit_issued_by' => trim((string) ($_POST['credit_issued_by'] ?? '')),
-            'transaction_number' => trim((string) ($_POST['transaction_number'] ?? '')),
-            'financial_comments' => trim((string) ($_POST['financial_comments'] ?? '')),
             'shipping_carrier' => trim((string) ($_POST['shipping_carrier'] ?? '')),
             'tracking_number' => trim((string) ($_POST['tracking_number'] ?? '')),
+            'declared_value' => trim((string) ($_POST['declared_value'] ?? '')),
+            'freight_payer' => trim((string) ($_POST['freight_payer'] ?? '')),
+            'customs_notes' => trim((string) ($_POST['customs_notes'] ?? '')),
             'shipped_at' => trim((string) ($_POST['shipped_at'] ?? '')),
-            'evaluated_at' => trim((string) ($_POST['evaluated_at'] ?? '')),
-            'evaluation_notes' => trim((string) ($_POST['evaluation_notes'] ?? '')),
         ];
+        if ($this->canManageFinance($authUser)) {
+            $fields['item_returned'] = trim((string) ($_POST['item_returned'] ?? ''));
+            $fields['date_received'] = trim((string) ($_POST['date_received'] ?? ''));
+            $fields['credit_issued'] = trim((string) ($_POST['credit_issued'] ?? ''));
+            $fields['credit_amount'] = trim((string) ($_POST['credit_amount'] ?? ''));
+            $fields['credit_date_issued'] = trim((string) ($_POST['credit_date_issued'] ?? ''));
+            $fields['credit_issued_by'] = trim((string) ($_POST['credit_issued_by'] ?? ''));
+            $fields['transaction_number'] = trim((string) ($_POST['transaction_number'] ?? ''));
+            $fields['financial_comments'] = trim((string) ($_POST['financial_comments'] ?? ''));
+        }
 
         // Drop empty keys so we don't null everything accidentally when only some fields posted
         $fields = array_filter($fields, static fn($v) => $v !== '');
@@ -423,7 +472,7 @@ final class RmaController
 
     public function print(): void
     {
-        $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
+        $authUser = $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT, Auth::ROLE_FINANCE]);
         $id = (int) ($_GET['id'] ?? 0);
         $rmaModel = new Rma($this->db);
         $rma = $id > 0 ? $rmaModel->findById($id) : null;
@@ -444,6 +493,8 @@ final class RmaController
         $currentPath = 'admin';
         $config = $this->config;
         $printMode = true;
+        $previewMode = false;
+        $canEditFinance = $this->canManageFinance($authUser);
 
         require dirname(__DIR__, 4) . '/views/layout/header.php';
         require dirname(__DIR__) . '/Views/print_rma.php';
@@ -465,7 +516,7 @@ final class RmaController
             for ($i = 0; $i < $count; $i++) {
                 $desc = trim((string) ($post['item_description'][$i] ?? ''));
                 $reason = (int) ($post['item_reason_code'][$i] ?? 0);
-                $action = trim((string) ($post['item_action'][$i] ?? 'Repair'));
+                $action = trim((string) ($post['item_action'][$i] ?? ''));
                 $qty = max(1, (int) ($quantities[$i] ?? 1));
                 if ($desc === '' && $reason === 0) {
                     continue;
@@ -497,7 +548,7 @@ final class RmaController
                 'po_number' => trim((string) ($post['po_number'] ?? '')),
                 'serial_number' => (string) ($ticket['serial_number'] ?? ''),
                 'reason_code' => (int) ($post['reason_code'] ?? 0),
-                'action_required' => trim((string) ($post['action_required'] ?? 'Repair')),
+                'action_required' => trim((string) ($post['action_required'] ?? '')),
                 'replacement_serial_number' => '',
             ];
         }
@@ -517,9 +568,6 @@ final class RmaController
         if (trim((string) ($snapshot['company_name'] ?? '')) === '') {
             $errors['rma.error.company'] = true;
         }
-        if ($data['date_issued'] === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $data['date_issued'])) {
-            $errors['rma.error.date'] = true;
-        }
         if ($data['processed_by'] === '') {
             $errors['rma.error.processed_by'] = true;
         }
@@ -533,10 +581,88 @@ final class RmaController
             if (!in_array($item['action_required'], Rma::ACTIONS, true)) {
                 $errors['rma.error.action'] = true;
             }
+            if ($item['action_required'] === 'Replace' && trim((string) ($item['replacement_serial_number'] ?? '')) === '') {
+                $errors['rma.error.replacement_required'] = true;
+            }
             if (trim((string) $item['description']) === '') {
                 $errors['rma.error.items'] = true;
             }
         }
+        if (!empty($data['return_address_override'])) {
+            if (trim((string) ($data['return_address_override_reason'] ?? '')) === '') {
+                $errors['rma.error.return_address_reason'] = true;
+            }
+        }
         return $errors;
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     * @param list<array<string, mixed>> $items
+     * @param array<string, mixed>|null $organization
+     * @param array<string, mixed> $snapshot
+     * @return array<string, mixed>
+     */
+    private function buildIssueData(array $post, int $ticketId, ?array $organization, array $snapshot, array $items): array
+    {
+        $company = $this->config['company'] ?? [];
+        $returnDefault = [
+            'line1' => (string) ($company['address'] ?? ''),
+            'attention' => (string) ($company['attention'] ?? ''),
+            'phone' => (string) ($company['phone'] ?? ''),
+        ];
+        $override = !empty($post['use_alternate_return_address']);
+        $overrideAddress = [
+            'line1' => trim((string) ($post['alternate_return_address_line1'] ?? '')),
+            'attention' => trim((string) ($post['alternate_return_attention'] ?? '')),
+            'phone' => trim((string) ($post['alternate_return_phone'] ?? '')),
+        ];
+        if ($override) {
+            $snapshot['return_address'] = $overrideAddress;
+            $snapshot['return_address_reason'] = trim((string) ($post['alternate_return_reason'] ?? ''));
+        } else {
+            $snapshot['return_address'] = $returnDefault;
+        }
+        $snapshot['shipping'] = [
+            'declared_value' => trim((string) ($post['declared_value'] ?? '')),
+            'freight_payer' => trim((string) ($post['freight_payer'] ?? '')),
+            'customs_notes' => trim((string) ($post['customs_notes'] ?? '')),
+        ];
+        return [
+            'ticket_id' => $ticketId,
+            'company_organization_id' => $organization['id'] ?? null,
+            'snapshot' => $snapshot,
+            'rma_number_preview' => (new Rma($this->db))->generateNumber(),
+            'date_issued' => gmdate('Y-m-d'),
+            'processed_by' => trim((string) ($post['processed_by'] ?? ($company['rma_processed_by'] ?? ''))),
+            'attention_to' => trim((string) ($post['attention_to'] ?? ($company['attention'] ?? ''))),
+            'special_comments' => trim((string) ($post['special_comments'] ?? '')),
+            'financial_comments' => '',
+            'item_returned' => 'No',
+            'date_received' => '',
+            'credit_issued' => 'No',
+            'credit_amount' => '',
+            'credit_date_issued' => '',
+            'credit_issued_by' => '',
+            'transaction_number' => '',
+            'status' => 'issued',
+            'version' => 1,
+            'return_address_override' => $override ? $overrideAddress : null,
+            'return_address_override_reason' => $override ? trim((string) ($post['alternate_return_reason'] ?? '')) : null,
+            'declared_value' => trim((string) ($post['declared_value'] ?? '')),
+            'freight_payer' => trim((string) ($post['freight_payer'] ?? '')),
+            'customs_notes' => trim((string) ($post['customs_notes'] ?? '')),
+            'shipping_carrier' => '',
+            'tracking_number' => '',
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $user
+     */
+    private function canManageFinance(array $user): bool
+    {
+        return StaffAccess::seesFinance($this->db, $user);
     }
 }

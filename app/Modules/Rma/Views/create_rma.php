@@ -37,6 +37,18 @@ $oldItems = is_array($old['items'] ?? null) ? $old['items'] : [[
     'replacement_serial_number' => '',
 ]];
 $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
+$returnAddress = trim((string) ($company['address'] ?? ''));
+if ($returnAddress === '') {
+    $returnAddress = '5550 Glades Rd, Boca Raton, FL 33431, Suite 300';
+}
+$returnAttention = trim((string) ($company['attention'] ?? ''));
+if ($returnAttention === '') {
+    $returnAttention = 'Decio Júnior';
+}
+$returnPhone = trim((string) ($company['phone'] ?? ''));
+if ($returnPhone === '') {
+    $returnPhone = '346 6260672';
+}
 ?>
 <section class="space-y-6">
     <div class="flex flex-wrap items-start justify-between gap-3">
@@ -103,7 +115,7 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
                             data-city="<?= e((string) ($org['city'] ?? '')) ?>"
                             data-state="<?= e((string) ($org['state'] ?? '')) ?>"
                             data-zip="<?= e((string) ($org['zip_code'] ?? '')) ?>">
-                            <?= e((string) $org['name']) ?> (<?= e((string) $org['type']) ?>)
+                            <?= e((string) $org['name']) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -111,7 +123,7 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <label class="block sm:col-span-2">
                     <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.company_name">Company Name</span>
-                    <input required name="snapshot_company_name" id="snapshot_company_name" class="form-input" value="<?= $val('company_name', (string) $ticket['company_name']) ?>">
+                <input required name="snapshot_company_name" id="snapshot_company_name" class="form-input" value="<?= $val('company_name', (string) $ticket['company_name']) ?>">
                 </label>
                 <label class="block">
                     <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="client.account_number">Account Number</span>
@@ -151,7 +163,7 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
         <div class="grid gap-4 border-t border-slate-100 pt-6 sm:grid-cols-2 lg:grid-cols-3">
             <label class="block">
                 <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.date_issued">Date RMA Issued</span>
-                <input type="date" name="date_issued" required class="form-input" value="<?= $val('date_issued', date('Y-m-d')) ?>">
+                <input type="date" name="date_issued" required class="form-input" readonly value="<?= e(gmdate('Y-m-d')) ?>">
             </label>
             <label class="block">
                 <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.processed_by">Processed By</span>
@@ -203,13 +215,14 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
                         </label>
                         <label class="block">
                             <span class="mb-1 block text-xs font-medium text-slate-600" data-i18n="rma.action_required">Credit, Replace or Repair?</span>
-                            <select name="item_action[]" class="form-input" required>
+                            <select name="item_action[]" class="form-input rma-item-action" required>
+                                <option value="">—</option>
                                 <?php foreach ($actions as $action): ?>
-                                    <option value="<?= e($action) ?>" <?= ($item['action_required'] ?? 'Repair') === $action ? 'selected' : '' ?>><?= e($action) ?></option>
+                                    <option value="<?= e($action) ?>" <?= ($item['action_required'] ?? '') === $action ? 'selected' : '' ?>><?= e($action) ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </label>
-                        <label class="block sm:col-span-2">
+                        <label class="block sm:col-span-2 rma-replacement-row">
                             <span class="mb-1 block text-xs font-medium text-slate-600" data-i18n="rma.replacement_serial">Replacement Serial</span>
                             <input name="item_replacement_serial[]" class="form-input" value="<?= e((string) ($item['replacement_serial_number'] ?? '')) ?>">
                         </label>
@@ -223,65 +236,58 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
             <legend class="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500" data-i18n="rma.comments_section">Comentários</legend>
             <label class="block sm:col-span-2">
                 <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.special_comments">Comments / Special Instructions</span>
-                <textarea name="special_comments" rows="3" class="form-input"><?= $val('special_comments', (string) ($old['comments'] ?? ($ticket['issue_description'] ?? ''))) ?></textarea>
-            </label>
-            <label class="block sm:col-span-2">
-                <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.financial_comments">Financial Comments</span>
-                <textarea name="financial_comments" rows="2" class="form-input"><?= $val('financial_comments') ?></textarea>
+                <textarea name="special_comments" rows="3" class="form-input"><?= $val('special_comments', '') ?></textarea>
             </label>
         </fieldset>
 
-        <fieldset class="grid gap-4 border-t border-slate-100 pt-6 sm:grid-cols-2 lg:grid-cols-3">
-            <legend class="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500" data-i18n="rma.office_use">For Office Use Only</legend>
+        <fieldset class="grid gap-4 border-t border-slate-100 pt-6 sm:grid-cols-2">
+            <legend class="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500" data-i18n="rma.shipping_section">Remessa (opcional)</legend>
             <label class="block">
-                <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.item_returned">Item Returned</span>
-                <select name="item_returned" class="form-input">
-                    <option value="No" <?= ($old['item_returned'] ?? 'No') === 'No' ? 'selected' : '' ?> data-i18n="common.no"><?= e(__('common.no')) ?></option>
-                    <option value="Yes" <?= ($old['item_returned'] ?? '') === 'Yes' ? 'selected' : '' ?> data-i18n="common.yes"><?= e(__('common.yes')) ?></option>
-                </select>
+                <span class="mb-1 block text-sm font-medium text-slate-700">Declared Value</span>
+                <input type="number" step="0.01" min="0" name="declared_value" class="form-input" value="<?= $val('declared_value') ?>">
             </label>
             <label class="block">
-                <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.date_received">Date Received</span>
-                <input type="date" name="date_received" class="form-input" value="<?= $val('date_received') ?>">
+                <span class="mb-1 block text-sm font-medium text-slate-700">Freight Payer</span>
+                <input name="freight_payer" class="form-input" value="<?= $val('freight_payer') ?>">
             </label>
-            <label class="block">
-                <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.credit_issued">Credit Issued</span>
-                <select name="credit_issued" class="form-input">
-                    <option value="No" <?= ($old['credit_issued'] ?? 'No') === 'No' ? 'selected' : '' ?> data-i18n="common.no"><?= e(__('common.no')) ?></option>
-                    <option value="Yes" <?= ($old['credit_issued'] ?? '') === 'Yes' ? 'selected' : '' ?> data-i18n="common.yes"><?= e(__('common.yes')) ?></option>
-                </select>
-            </label>
-            <label class="block">
-                <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.credit_amount">Credit Amount</span>
-                <input type="number" step="0.01" min="0" name="credit_amount" class="form-input" value="<?= $val('credit_amount') ?>">
-            </label>
-            <label class="block">
-                <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.credit_date_issued">Credit Date Issued</span>
-                <input type="date" name="credit_date_issued" class="form-input" value="<?= $val('credit_date_issued') ?>">
-            </label>
-            <label class="block">
-                <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.issued_by">Issued By</span>
-                <select name="credit_issued_by" class="form-input">
-                    <option value="">—</option>
-                    <?php foreach ($agents as $agent): ?>
-                        <option value="<?= e($agent) ?>" <?= ($old['credit_issued_by'] ?? '') === $agent ? 'selected' : '' ?>><?= e($agent) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <label class="block">
-                <span class="mb-1 block text-sm font-medium text-slate-700" data-i18n="rma.transaction_number">Transaction Number</span>
-                <input name="transaction_number" class="form-input" value="<?= $val('transaction_number') ?>">
+            <label class="block sm:col-span-2">
+                <span class="mb-1 block text-sm font-medium text-slate-700">Customs Notes</span>
+                <textarea name="customs_notes" rows="2" class="form-input"><?= $val('customs_notes') ?></textarea>
             </label>
         </fieldset>
 
         <div class="alert alert-info">
             <p class="font-medium" data-i18n="rma.return_address_title">Endereço obrigatório de envio</p>
-            <p class="mt-1">Prime Life — 5550 Glades Rd, Boca Raton, FL 33431, Suite 300</p>
-            <p>Contact Person: Décio Júnior | 346 6260672 | Mon - Fri 9 AM - 5 PM</p>
+            <p class="mt-1"><?= e($returnAddress) ?></p>
+            <p>Contact Person: <?= e($returnAttention) ?> | <?= e(format_phone($returnPhone)) ?></p>
             <p class="mt-2 text-sm" data-i18n="rma.no_auto_close">A emissão do RMA não encerra o chamado automaticamente.</p>
         </div>
+        <fieldset class="grid gap-4 border-t border-slate-100 pt-6 sm:grid-cols-2">
+            <legend class="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Endereço alternativo (somente neste RMA)</legend>
+            <label class="flex items-center gap-2 sm:col-span-2">
+                <input type="checkbox" name="use_alternate_return_address" value="1" <?= !empty($old['use_alternate_return_address']) ? 'checked' : '' ?>>
+                <span>Usar endereço alternativo</span>
+            </label>
+            <label class="block sm:col-span-2">
+                <span class="mb-1 block text-sm font-medium text-slate-700">Justificativa (obrigatória com endereço alternativo)</span>
+                <input name="alternate_return_reason" class="form-input" value="<?= $val('alternate_return_reason') ?>">
+            </label>
+            <label class="block sm:col-span-2">
+                <span class="mb-1 block text-sm font-medium text-slate-700">Address</span>
+                <input name="alternate_return_address_line1" class="form-input" value="<?= $val('alternate_return_address_line1') ?>">
+            </label>
+            <label class="block">
+                <span class="mb-1 block text-sm font-medium text-slate-700">Attention</span>
+                <input name="alternate_return_attention" class="form-input" value="<?= $val('alternate_return_attention') ?>">
+            </label>
+            <label class="block">
+                <span class="mb-1 block text-sm font-medium text-slate-700">Phone (+country code)</span>
+                <input name="alternate_return_phone" class="form-input" value="<?= $val('alternate_return_phone') ?>">
+            </label>
+        </fieldset>
 
         <div class="flex flex-wrap gap-3">
+            <button type="submit" formaction="/?route=rma/preview" class="btn btn-primary">Pré-visualizar</button>
             <button type="submit" class="btn btn-accent" data-i18n="rma.issue">Emitir RMA</button>
             <a href="/?route=admin/ticket&amp;id=<?= (int) $ticket['id'] ?>" class="btn btn-ghost" data-i18n="common.cancel">Cancelar</a>
         </div>
@@ -303,13 +309,14 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
             </select>
         </label>
         <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">Action</span>
-            <select name="item_action[]" class="form-input" required>
+            <select name="item_action[]" class="form-input rma-item-action" required>
+                <option value="">—</option>
                 <?php foreach ($actions as $action): ?>
                     <option value="<?= e($action) ?>"><?= e($action) ?></option>
                 <?php endforeach; ?>
             </select>
         </label>
-        <label class="block sm:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">Replacement Serial</span><input name="item_replacement_serial[]" class="form-input"></label>
+        <label class="block sm:col-span-2 rma-replacement-row"><span class="mb-1 block text-xs font-medium text-slate-600">Replacement Serial</span><input name="item_replacement_serial[]" class="form-input"></label>
     </div>
 </template>
 <script>
@@ -322,6 +329,27 @@ $selectedOrg = (int) ($old['company_organization_id'] ?? $suggestedOrgId);
       wrap.appendChild(tpl.content.cloneNode(true));
     });
   }
+  function toggleReplacement(root) {
+    var action = root.querySelector('.rma-item-action');
+    var row = root.querySelector('.rma-replacement-row');
+    if (!action || !row) return;
+    row.style.display = action.value === 'Replace' ? '' : 'none';
+  }
+  wrap.querySelectorAll('.rma-item-row').forEach(function (row) {
+    toggleReplacement(row);
+    var action = row.querySelector('.rma-item-action');
+    if (action) action.addEventListener('change', function () { toggleReplacement(row); });
+  });
+  addBtn && addBtn.addEventListener('click', function () {
+    setTimeout(function () {
+      var rows = wrap.querySelectorAll('.rma-item-row');
+      var row = rows[rows.length - 1];
+      if (!row) return;
+      toggleReplacement(row);
+      var action = row.querySelector('.rma-item-action');
+      if (action) action.addEventListener('change', function () { toggleReplacement(row); });
+    }, 0);
+  });
   var sel = document.getElementById('company_organization_id');
   if (!sel) return;
   var ticketDefaults = {

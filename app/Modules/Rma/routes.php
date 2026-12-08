@@ -25,6 +25,7 @@ return static function (Router $router, Container $container): void {
 
     $post = [
         'rma/store' => 'store',
+        'rma/preview' => 'preview',
         'rma/lifecycle' => 'updateLifecycle',
         'rma/revise' => 'revise',
     ];

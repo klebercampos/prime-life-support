@@ -110,7 +110,7 @@ final class ParticipantAccess
     }
 
     /**
-     * @return list<array{rma_number: string, status: string, date_issued: string, tracking_number: string, shipping_carrier: string}>
+     * @return list<array{rma_number: string, status: string, date_issued: string, tracking_number: string, shipping_carrier: string, snapshot_json: mixed}>
      */
     private function rmas(int $ticketId): array
     {
@@ -122,6 +122,7 @@ final class ParticipantAccess
                 'date_issued' => (string) ($row['date_issued'] ?? ''),
                 'tracking_number' => (string) ($row['tracking_number'] ?? ''),
                 'shipping_carrier' => (string) ($row['shipping_carrier'] ?? ''),
+                'snapshot_json' => $row['snapshot_json'] ?? null,
             ];
         }
 

@@ -179,7 +179,7 @@ final class FollowController
             'nextKey' => $this->nextKey($code),
             'progress' => $this->progress($code),
             'participants' => $this->participants($ticketId),
-            'ship' => $this->shipLines(),
+            'ship' => $this->shipLines($rma),
             'errors' => flash_get('errors', []),
             'notice' => flash_get('portal_notice'),
         ]);
@@ -503,8 +503,25 @@ final class FollowController
     /**
      * @return list<string>
      */
-    private function shipLines(): array
+    private function shipLines(?array $rma = null): array
     {
+        $snapshot = is_array($rma['snapshot_json'] ?? null) ? $rma['snapshot_json'] : null;
+        if (!is_array($snapshot) && is_string($rma['snapshot_json'] ?? null)) {
+            $decoded = json_decode((string) $rma['snapshot_json'], true);
+            $snapshot = is_array($decoded) ? $decoded : null;
+        }
+        if (is_array($snapshot['return_address'] ?? null)) {
+            $lines = [];
+            foreach (['line1', 'attention', 'phone'] as $key) {
+                $value = trim((string) ($snapshot['return_address'][$key] ?? ''));
+                if ($value !== '') {
+                    $lines[] = $value;
+                }
+            }
+            if ($lines !== []) {
+                return $lines;
+            }
+        }
         $company = $this->config['company'] ?? [];
         $lines = [];
         foreach (['name', 'address', 'attention', 'phone'] as $key) {

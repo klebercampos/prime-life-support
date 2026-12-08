@@ -57,6 +57,7 @@ return [
     'tickets.action.merge' => 'Mesclar',
     'tickets.action.undo' => 'Desfazer mesclagem',
     'tickets.action.rma' => 'Gerar RMA',
+    'tickets.rma.blocked_status' => 'RMA indisponível para chamados encerrados.',
     'tickets.reply.title' => 'Responder',
     'tickets.reply.send' => 'Enviar',
     'tickets.reply.recipients_label' => 'Será enviado para',

@@ -57,6 +57,7 @@ return [
     'tickets.action.merge' => 'Merge',
     'tickets.action.undo' => 'Undo merge',
     'tickets.action.rma' => 'Create RMA',
+    'tickets.rma.blocked_status' => 'RMA is not available for closed requests.',
     'tickets.reply.title' => 'Reply',
     'tickets.reply.send' => 'Send',
     'tickets.reply.recipients_label' => 'Will be sent to',

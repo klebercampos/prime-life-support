@@ -10,6 +10,7 @@ declare(strict_types=1);
 /** @var bool $canStatus */
 /** @var bool $canMerge */
 /** @var bool $canIssueRma */
+/** @var string $rmaIssueReason */
 /** @var bool $canUndo */
 /** @var bool $canReply */
 /** @var bool $canNote */
@@ -52,6 +53,7 @@ $canAssign = !empty($canAssign);
 $canStatus = !empty($canStatus);
 $canMerge = !empty($canMerge);
 $canIssueRma = !empty($canIssueRma);
+$rmaIssueReason = (string) ($rmaIssueReason ?? '');
 $canUndo = !empty($canUndo);
 $canReply = !empty($canReply);
 $canNote = !empty($canNote);
@@ -237,6 +239,11 @@ $originOf = static function (array $row) use ($originProtocols): string {
             <?php endif; ?>
             <?php if ($canIssueRma): ?>
                 <a href="/?route=rma/create&amp;ticket_id=<?= $ticketId ?>" class="btn btn-accent" data-i18n="tickets.action.rma"><?= e(__('tickets.action.rma')) ?></a>
+            <?php else: ?>
+                <button type="button" class="btn btn-ghost" disabled><?= e(__('tickets.action.rma')) ?></button>
+                <?php if ($rmaIssueReason !== ''): ?>
+                    <span class="text-xs text-slate-500" data-i18n="<?= e($rmaIssueReason) ?>"><?= e(__($rmaIssueReason)) ?></span>
+                <?php endif; ?>
             <?php endif; ?>
             <?php if ($canMerge): ?>
                 <details class="ticket-disclosure" id="ticket-merge" <?= $openMerge ? 'open' : '' ?>>

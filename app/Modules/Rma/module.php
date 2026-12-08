@@ -9,6 +9,7 @@ return [
     'routes' => __DIR__ . '/routes.php',
     'permissions' => [
         'rma.issue' => ['admin', 'agent'],
+        'rma.finance' => ['admin', 'finance'],
     ],
     'menu' => [],
     'events' => [],

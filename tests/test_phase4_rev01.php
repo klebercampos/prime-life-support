@@ -71,12 +71,13 @@ $create = (string) file_get_contents($root . '/app/Modules/Rma/Views/create_rma.
 assertTrue(str_contains($create, 'company_organization_id'), 'Form tem Company Name selecionável');
 assertTrue(str_contains($create, 'item_quantity[]'), 'Form tem múltiplos itens');
 assertTrue(str_contains($create, 'special_comments'), 'Form separa special comments');
-assertTrue(str_contains($create, 'financial_comments'), 'Form separa financial comments');
+assertTrue(!str_contains($create, 'name="financial_comments"'), 'Emissão não inclui financial comments');
 
 $print = (string) file_get_contents($root . '/app/Modules/Rma/Views/print_rma.php');
 assertTrue(str_contains($print, 'rma-doc__header'), 'Print mantém cabeçalho do documento');
 assertTrue(str_contains($print, 'REV-01'), 'Print REV-01');
 assertTrue(str_contains($print, 'replacement_serial'), 'Print replacement serial');
+assertTrue(str_contains($print, 'financial_comments'), 'Recebimento/financeiro mantém financial comments');
 
 section('Estrutura DB');
 
@@ -262,19 +263,13 @@ $rmaModel->updateLifecycle($rma2Id, [
     'status' => 'received',
     'item_returned' => 'Yes',
     'date_received' => date('Y-m-d'),
-]);
-$rmaModel->updateLifecycle($rma2Id, [
-    'status' => 'under_evaluation',
     'evaluated_at' => date('Y-m-d H:i:s'),
     'evaluation_notes' => 'Optics damaged; replacement approved.',
 ]);
 $firstItemId = (int) $multi[0]['id'];
 $itemModel->updateReplacementSerial($firstItemId, 'SN-REPL-' . strtoupper($unique));
 $rmaModel->updateLifecycle($rma2Id, [
-    'status' => 'replacement_approved',
-]);
-$rmaModel->updateLifecycle($rma2Id, [
-    'status' => 'credit_approved',
+    'status' => 'completed',
     'credit_issued' => 'Yes',
     'credit_amount' => '150.00',
     'credit_date_issued' => date('Y-m-d'),
@@ -283,7 +278,7 @@ $rmaModel->updateLifecycle($rma2Id, [
 ]);
 
 $cycled = $rmaModel->findById($rma2Id);
-assertTrue(($cycled['status'] ?? '') === 'credit_approved', 'Status ciclo crédito');
+assertTrue(($cycled['status'] ?? '') === 'completed', 'Status ciclo concluído');
 assertTrue(($cycled['tracking_number'] ?? '') === 'TRK-' . $unique, 'Tracking registrado');
 assertTrue(($cycled['item_returned'] ?? '') === 'Yes', 'Recebimento registrado');
 assertTrue((float) ($cycled['credit_amount'] ?? 0) === 150.0, 'Crédito registrado');

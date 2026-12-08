@@ -111,7 +111,7 @@ final class TicketListQuery
      */
     public function financePage(int $page): array
     {
-        $where = "r.status IN ('issued', 'awaiting_shipment', 'in_transit')
+        $where = "r.status IN ('issued', 'in_transit', 'received')
                   AND (t.status_code IS NULL OR t.status_code <> 'unverified')";
         $count = $this->db->query(
             'SELECT COUNT(*)
@@ -223,9 +223,9 @@ final class TicketListQuery
     public static function badgeKey(string $status): string
     {
         return match ($status) {
-            'issued', 'awaiting_shipment' => 'issued',
+            'issued' => 'issued',
             'in_transit' => 'transit',
-            'received', 'under_evaluation', 'replacement_approved', 'credit_approved', 'returned_repaired', 'closed' => 'received',
+            'received', 'completed' => 'received',
             default => '',
         };
     }
@@ -325,7 +325,7 @@ final class TicketListQuery
             $sql .= " AND EXISTS (
                 SELECT 1 FROM rma_records rq
                 WHERE rq.ticket_id = t.id
-                  AND rq.status IN ('issued', 'awaiting_shipment', 'in_transit')
+                  AND rq.status IN ('issued', 'in_transit', 'received')
             )";
         } elseif ($queue === 'new') {
             $sql .= ' AND t.is_notified = 0';
