@@ -476,31 +476,32 @@ final class TicketNotifier
             if (Visibility::isInternal($visibility) && ($r['audience'] ?? '') !== 'internal') {
                 continue;
             }
-            // For external templates, still OK to include internals (audience=internal)
 
+            $email = strtolower(trim((string) ($r['email'] ?? '')));
             $res = $this->notifications->enqueue([
                 'ticket_id' => $ticketId,
                 'event_type' => $eventType,
                 'template_key' => $templateKey,
-                'recipient_email' => $r['email'],
-                'recipient_name' => $r['name'],
+                'recipient_email' => $email,
+                'recipient_name' => $r['name'] ?? '',
                 'subject' => $tpl['subject'],
                 'body_html' => $tpl['body_html'],
                 'body_text' => $tpl['body_text'],
                 'visibility' => $visibility,
+                'skip_reason' => 'ignored: no email',
                 'dedupe_key' => $this->notifications->buildDedupeKey(
                     $eventType,
                     $templateKey,
                     $ticketId,
-                    $r['email'],
+                    $email !== '' ? $email : 'none',
                     $fingerprint
                 ),
                 'meta' => [
-                    'audience' => $r['audience'],
+                    'audience' => $r['audience'] ?? '',
                     'content_fingerprint' => $fingerprint,
                 ],
             ]);
-            if (!empty($res['ok']) && empty($res['duplicate'])) {
+            if (!empty($res['ok']) && empty($res['duplicate']) && empty($res['skipped'])) {
                 $count++;
             }
         }

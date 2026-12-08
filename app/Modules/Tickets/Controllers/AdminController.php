@@ -957,13 +957,31 @@ final class AdminController
         $this->auth->requireLogin([Auth::ROLE_ADMIN, Auth::ROLE_AGENT]);
         $service = new NotificationService($this->db, $this->config);
         $statusFilter = trim((string) ($_GET['status'] ?? ''));
-        if ($statusFilter !== '' && !in_array($statusFilter, ['pending', 'processing', 'sent', 'failed', 'cancelled'], true)) {
+        $allowedStatus = ['pending', 'processing', 'sent', 'failed', 'cancelled', 'skipped'];
+        if ($statusFilter !== '' && !in_array($statusFilter, $allowedStatus, true)) {
             $statusFilter = '';
         }
+        $eventFilter = trim((string) ($_GET['event'] ?? ''));
+        $dateFrom = trim((string) ($_GET['date_from'] ?? ''));
+        $dateTo = trim((string) ($_GET['date_to'] ?? ''));
+        $page = max(1, (int) ($_GET['page'] ?? 1));
 
         $settings = $service->settings();
-        $rows = $service->recent($statusFilter !== '' ? $statusFilter : null, 80);
-        $counts = $this->notificationCounts();
+        $search = $service->search([
+            'status' => $statusFilter !== '' ? $statusFilter : null,
+            'event' => $eventFilter !== '' ? $eventFilter : null,
+            'date_from' => $dateFrom !== '' ? $dateFrom : null,
+            'date_to' => $dateTo !== '' ? $dateTo : null,
+            'page' => $page,
+            'per_page' => 40,
+        ]);
+        $rows = $search['rows'];
+        $total = $search['total'];
+        $perPage = $search['per_page'];
+        $counts = $service->counts();
+        $maskedHomo = $service->maskedHomologationRecipients();
+        $locale = (string) ($this->config['app']['locale'] ?? 'pt-BR');
+        $eventLabels = \App\Modules\Notifications\Services\EventLabels::map($locale);
         $newCount = (new Ticket($this->db))->countNew();
         $flash = flash_get('admin_success');
         $errors = flash_get('errors', []);
@@ -985,9 +1003,15 @@ final class AdminController
             redirect('/?route=admin/notifications');
         }
 
+        $service = new NotificationService($this->db, $this->config);
         $enabled = !empty($_POST['notifications_enabled']) ? '1' : '0';
         $homo = !empty($_POST['homologation_mode']) ? '1' : '0';
         $recipients = trim((string) ($_POST['homologation_recipients'] ?? ''));
+
+        // Empty textarea keeps the current list (masked display).
+        if ($recipients === '') {
+            $recipients = (string) ($service->settings()['homologation_recipients'] ?? '');
+        }
 
         if ($homo === '1') {
             $parts = preg_split('/[\s,;]+/', $recipients) ?: [];
@@ -1005,10 +1029,10 @@ final class AdminController
             $recipients = implode(', ', array_values(array_unique($valid)));
         }
 
-        (new AppSetting($this->db))->setMany([
-            'notifications.enabled' => $enabled,
-            'notifications.homologation_mode' => $homo,
-            'notifications.homologation_recipients' => $recipients,
+        $service->saveSettings([
+            'enabled' => $enabled,
+            'homologation_mode' => $homo,
+            'homologation_recipients' => $recipients,
         ], (int) ($authUser['id'] ?? 0));
 
         flash_set('admin_success', 'settings');
@@ -1023,13 +1047,30 @@ final class AdminController
             redirect('/?route=admin/notifications');
         }
 
-        $id = (int) ($_POST['outbox_id'] ?? 0);
-        $result = (new NotificationService($this->db, $this->config))->manualResend($id);
-        if (empty($result['ok'])) {
-            flash_set('errors', ['admin.notifications.error_resend' => true]);
-        } else {
-            flash_set('admin_success', 'resend');
+        $service = new NotificationService($this->db, $this->config);
+        $singleId = (int) ($_POST['outbox_id'] ?? 0);
+        if ($singleId > 0) {
+            $result = $service->manualResend($singleId);
+            if (empty($result['ok'])) {
+                flash_set('errors', ['admin.notifications.error_resend' => true]);
+            } else {
+                flash_set('admin_success', 'resend');
+            }
+            redirect('/?route=admin/notifications');
         }
+
+        $ids = $_POST['outbox_ids'] ?? null;
+        if (is_array($ids) && $ids !== []) {
+            $batch = $service->manualResendBatch(array_map('intval', $ids));
+            if ($batch['ok'] > 0) {
+                flash_set('admin_success', 'resend');
+            } else {
+                flash_set('errors', ['admin.notifications.error_resend' => true]);
+            }
+            redirect('/?route=admin/notifications');
+        }
+
+        flash_set('errors', ['admin.notifications.error_resend' => true]);
         redirect('/?route=admin/notifications');
     }
 
@@ -1047,23 +1088,14 @@ final class AdminController
     }
 
     /**
-     * @return array{pending: int, failed: int, sent: int}
+     * @return array{pending: int, failed: int, sent: int, skipped: int}
      */
     private function notificationCounts(): array
     {
         try {
-            $pending = (int) $this->db->query(
-                "SELECT COUNT(*) FROM notification_outbox WHERE status = 'pending'"
-            )->fetchColumn();
-            $failed = (int) $this->db->query(
-                "SELECT COUNT(*) FROM notification_outbox WHERE status = 'failed'"
-            )->fetchColumn();
-            $sent = (int) $this->db->query(
-                "SELECT COUNT(*) FROM notification_outbox WHERE status = 'sent'"
-            )->fetchColumn();
-            return ['pending' => $pending, 'failed' => $failed, 'sent' => $sent];
+            return (new NotificationService($this->db, $this->config))->counts();
         } catch (Throwable $e) {
-            return ['pending' => 0, 'failed' => 0, 'sent' => 0];
+            return ['pending' => 0, 'failed' => 0, 'sent' => 0, 'skipped' => 0];
         }
     }
 

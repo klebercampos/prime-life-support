@@ -90,6 +90,8 @@ return [
         'charset' => 'utf8mb4',
     ],
     'mail' => [
+        // brevo (default, existing setups) | smtp (authenticated TLS) | log
+        'driver' => env('MAIL_DRIVER', 'brevo'),
         'host' => env('MAIL_HOST', ''),
         'port' => (int) env('MAIL_PORT', 587),
         'username' => env('MAIL_USERNAME', ''),
@@ -110,9 +112,11 @@ return [
         'batch_size' => (int) env('NOTIFICATIONS_BATCH_SIZE', 25),
         // Process the enqueued item immediately in-request (still non-blocking for DB commit callers).
         'process_after_enqueue' => (bool) env('NOTIFICATIONS_PROCESS_AFTER_ENQUEUE', true),
-        // Homologation (UI in etapa 5; env-driven core ready now).
+        // Homologation (prefer Settings / app_settings; env is bootstrap fallback).
         'homologation_mode' => (bool) env('MAIL_HOMOLOGATION_MODE', false),
         'homologation_recipients' => env('MAIL_HOMOLOGATION_RECIPIENTS', ''),
+        'access_rate_max' => (int) env('NOTIFICATIONS_ACCESS_RATE_MAX', 5),
+        'access_rate_window' => (int) env('NOTIFICATIONS_ACCESS_RATE_WINDOW', 3600),
     ],
     'company' => [
         'name' => env('COMPANY_NAME', 'Prime Life Science Corp.'),

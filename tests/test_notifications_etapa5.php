@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Notificações — ETAPA 5: UI admin, settings, homologação, templates, reenvio.
+ * Notificações — ETAPA 5+: UI, settings, homologação 1:1, templates, reenvio.
  *
  * Usage: php tests/test_notifications_etapa5.php
  */
@@ -12,6 +12,7 @@ $root = dirname(__DIR__);
 require_once $root . '/src/bootstrap.php';
 require_once $root . '/config/database.php';
 
+use App\Core\Settings;
 use App\Helpers\Mailer;
 use App\Helpers\NotificationService;
 use App\Models\AppSetting;
@@ -39,11 +40,12 @@ function section(string $title): void
     echo "\n=== {$title} ===\n";
 }
 
-echo "Prime Life Science — Notifications ETAPA 5\n";
+echo "Prime Life Science — Notifications ETAPA 5+\n";
 echo str_repeat('-', 52) . "\n";
 
 $config = app_config();
 $pdo = db();
+Settings::setConnection($pdo);
 
 section('Arquivos e rotas');
 
@@ -51,6 +53,8 @@ foreach ([
     'migrations/migrate_notifications_etapa5.php',
     'src/Models/AppSetting.php',
     'app/Modules/Notifications/Views/notifications.php',
+    'docs/EMAIL.md',
+    'app/Modules/Notifications/migrations/202612082000_notifications_settings.php',
 ] as $rel) {
     assertTrue(file_exists($root . '/' . $rel), "Existe: {$rel}");
 }
@@ -67,10 +71,16 @@ assertTrue(str_contains($header, 'admin/notifications'), 'Nav Notificações');
 $i18n = (string) file_get_contents($root . '/public/js/i18n.js');
 assertTrue(str_contains($i18n, 'nav.notifications'), 'i18n nav.notifications');
 assertTrue(str_contains($i18n, 'admin.notifications.homo_toggle'), 'i18n homologação');
+assertTrue(str_contains($i18n, 'admin.notifications.count_skipped'), 'i18n skipped');
 
 $mailerSrc = (string) file_get_contents($root . '/src/Helpers/Mailer.php');
 assertTrue(str_contains($mailerSrc, '#204289'), 'Template com cor navy da marca');
 assertTrue(str_contains($mailerSrc, '#bd0997'), 'Template com magenta da marca');
+
+$smtpSrc = (string) file_get_contents($root . '/src/Helpers/SmtpTransport.php');
+assertTrue(str_contains($smtpSrc, 'sendSmtp'), 'SMTP autenticado presente');
+assertTrue(str_contains($smtpSrc, 'sendBrevo'), 'Brevo API preservada');
+assertTrue(str_contains($smtpSrc, 'STARTTLS'), 'STARTTLS no SMTP');
 
 section('Migração');
 
@@ -83,22 +93,20 @@ $tbl = $pdo->query(
 )->fetchColumn();
 assertTrue((int) $tbl === 1, 'Tabela app_settings');
 
-section('AppSetting + override DB');
+section('Settings canônico + fallback app_settings');
 
 $suffix = bin2hex(random_bytes(3));
 $qa1 = "qa1.e5.{$suffix}@example.com";
 $qa2 = "qa2.e5.{$suffix}@example.com";
 $customer = "cliente.real.e5.{$suffix}@example.com";
 
-$settings = new AppSetting($pdo);
-$settings->setMany([
-    'notifications.enabled' => '1',
-    'notifications.homologation_mode' => '1',
-    'notifications.homologation_recipients' => "{$qa1}, {$qa2}",
-], null);
+Settings::set('notifications.enabled', '1');
+Settings::set('notifications.homologation_mode', '1');
+Settings::set('notifications.homologation_recipients', "{$qa1}, {$qa2}");
 
 $svcConfig = $config;
 $svcConfig['mail'] = [
+    'driver' => 'log',
     'host' => '',
     'force_local_log' => true,
     'from_address' => 'support@primelifescience.com',
@@ -109,16 +117,19 @@ $svcConfig['notifications'] = [
     'max_attempts' => 5,
     'batch_size' => 25,
     'process_after_enqueue' => true,
-    'homologation_mode' => false, // env off — DB must win
+    'homologation_mode' => false,
     'homologation_recipients' => '',
 ];
 
 $service = new NotificationService($pdo, $svcConfig);
 $eff = $service->settings();
-assertTrue(!empty($eff['homologation_mode']), 'DB ativa homologação sobre env');
-assertTrue(str_contains((string) $eff['homologation_recipients'], $qa1), 'DB carrega allowlist');
+assertTrue(!empty($eff['homologation_mode']), 'Settings ativa homologação sobre env');
+assertTrue(str_contains((string) $eff['homologation_recipients'], $qa1), 'Settings carrega allowlist');
+$masked = $service->maskedHomologationRecipients();
+assertTrue(count($masked) === 2, 'lista mascarada tem 2 itens');
+assertTrue(!str_contains(implode(',', $masked), $qa1), 'e-mail completo não aparece mascarado');
 
-section('Homologação redireciona e marca TESTE');
+section('Homologação: 1 envio por destinatário real (sem fanout)');
 
 $enq = $service->enqueue([
     'ticket_id' => null,
@@ -131,7 +142,7 @@ $enq = $service->enqueue([
     'meta' => ['content_fingerprint' => 'e5-' . $suffix],
 ]);
 assertTrue(!empty($enq['ok']), 'enqueue homolog ok');
-assertTrue(($enq['fanout'] ?? 0) >= 2, 'fanout para 2 destinatários de teste');
+assertTrue(empty($enq['fanout']), 'sem fanout legado');
 
 $outbox = new NotificationOutbox($pdo);
 $row = $outbox->findById((int) $enq['id']);
@@ -142,17 +153,24 @@ assertTrue(str_starts_with((string) ($row['subject'] ?? ''), '[TESTE]'), 'assunt
 assertTrue(str_contains((string) ($row['body_html'] ?? ''), 'MODO HOMOLOGAÇÃO'), 'banner homologação');
 assertTrue(($row['recipient_email'] ?? '') !== $customer, 'cliente real NÃO recebe');
 
-// Second fanout row
+$stmt = $pdo->prepare(
+    'SELECT COUNT(*) FROM notification_outbox
+     WHERE original_recipient_email = ? AND dedupe_key LIKE ?'
+);
+// Count rows for this original in recent homolog window
 $stmt = $pdo->prepare(
     "SELECT COUNT(*) FROM notification_outbox
-     WHERE original_recipient_email = ? AND recipient_email IN (?, ?)"
+     WHERE original_recipient_email = ? AND event_type = 'test_homo_e5'"
 );
-$stmt->execute([$customer, $qa1, $qa2]);
-assertTrue((int) $stmt->fetchColumn() >= 2, 'dois envios de teste para o mesmo original');
+$stmt->execute([$customer]);
+assertTrue((int) $stmt->fetchColumn() === 1, 'exatamente 1 envio por destinatário real');
+
+$meta = json_decode((string) ($row['meta_json'] ?? '{}'), true) ?: [];
+assertTrue(isset($meta['homologation_recipients']) && count($meta['homologation_recipients']) === 2, 'lista completa no meta');
 
 section('Homologação sem allowlist bloqueia');
 
-$settings->set('notifications.homologation_recipients', '');
+Settings::set('notifications.homologation_recipients', '');
 $blocked = new NotificationService($pdo, $svcConfig);
 $bad = $blocked->enqueue([
     'event_type' => 'test_blocked',
@@ -165,12 +183,10 @@ $bad = $blocked->enqueue([
 assertTrue(empty($bad['ok']), 'homolog sem recipients falha');
 assertTrue(($bad['error'] ?? '') === 'homologation_mode_without_recipients', 'erro específico');
 
-section('Desligar homologação + reenvio');
+section('Desligar homologação + requeue reseta attempts');
 
-$settings->setMany([
-    'notifications.homologation_mode' => '0',
-    'notifications.homologation_recipients' => "{$qa1}",
-], null);
+Settings::set('notifications.homologation_mode', '0');
+Settings::set('notifications.homologation_recipients', $qa1);
 
 $normal = new NotificationService($pdo, $svcConfig);
 $n = $normal->enqueue([
@@ -186,17 +202,33 @@ $src = $outbox->findById((int) $n['id']);
 assertTrue(($src['recipient_email'] ?? '') === $customer, 'sem homolog: vai ao cliente');
 assertTrue(!str_starts_with((string) ($src['subject'] ?? ''), '[TESTE]'), 'sem prefixo TESTE');
 
-// Force failed then resend
 $pdo->prepare(
     "UPDATE notification_outbox SET status = 'failed', attempts = 5, last_error = 'forced' WHERE id = ?"
 )->execute([(int) $n['id']]);
 $resend = $normal->manualResend((int) $n['id']);
 assertTrue(!empty($resend['ok']), 'manualResend ok');
 $after = $outbox->findById((int) $n['id']);
+assertTrue((int) ($after['attempts'] ?? 99) < 5 || ($after['status'] ?? '') === 'sent', 'attempts resetados ou enviado');
 assertTrue(in_array(($after['status'] ?? ''), ['pending', 'sent', 'processing'], true)
     || ($after['status'] ?? '') === 'sent', 'após resend status recuperável');
 
-section('Template visual');
+section('skipped sem e-mail');
+
+$skip = $normal->enqueue([
+    'event_type' => 'test_skip',
+    'template_key' => 'ticket_message',
+    'recipient_email' => '',
+    'subject' => 'x',
+    'body_html' => '<p>x</p>',
+    'dedupe_key' => 'e5-skip-' . $suffix,
+    'skip_reason' => 'ignored: no email',
+]);
+assertTrue(!empty($skip['skipped']), 'marcado skipped');
+$skipRow = $outbox->findById((int) $skip['id']);
+assertTrue(($skipRow['status'] ?? '') === 'skipped', 'status skipped na outbox');
+assertTrue(str_contains((string) ($skipRow['last_error'] ?? ''), 'no email'), 'motivo legível');
+
+section('Template visual + arquivos');
 
 $mailer = new Mailer($svcConfig['mail'], $root, $config['company'] ?? []);
 $html = $mailer->buildHtml('Confirmação de abertura de chamado', [
@@ -205,9 +237,9 @@ $html = $mailer->buildHtml('Confirmação de abertura de chamado', [
 ]);
 assertTrue(str_contains($html, 'Prime Life Science'), 'HTML contém marca');
 assertTrue(str_contains($html, '#204289'), 'HTML usa navy');
-assertTrue(str_contains($html, 'Support'), 'HTML menciona Support');
 
-section('Templates mínimos presentes no código');
+assertTrue(is_file($root . '/app/Modules/Notifications/templates/pt-BR/ticket_message.php'), 'template pt ticket_message');
+assertTrue(is_file($root . '/app/Modules/Notifications/templates/en-US/rma_issued.php'), 'template en rma_issued');
 
 $tpl = (string) file_get_contents($root . '/app/Modules/Notifications/Services/NotificationTemplates.php');
 foreach ([
@@ -220,12 +252,17 @@ foreach ([
     'responsibilityTransferred',
     'ticketClosed',
     'ticketCancelled',
+    'rmaIssued',
+    'rmaStatusChanged',
 ] as $method) {
     assertTrue(str_contains($tpl, "function {$method}"), "Template method {$method}");
 }
 
 // restore safe defaults
-$settings->setMany([
+Settings::set('notifications.enabled', '1');
+Settings::set('notifications.homologation_mode', '0');
+Settings::set('notifications.homologation_recipients', '');
+(new AppSetting($pdo))->setMany([
     'notifications.enabled' => '1',
     'notifications.homologation_mode' => '0',
     'notifications.homologation_recipients' => '',

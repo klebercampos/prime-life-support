@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Módulo Notifications (Prompt 12): homologação com **1 envio por destinatário real** (sem fanout), lista de teste em `settings` (fallback `app_settings`) mascarada na UI, status `skipped` para destinatário sem e-mail, e-mails de acesso prioritários (envio imediato, rate limit, sem token/código no histórico), RMA por evento, filtros/paginação/reenvio em lote, templates por idioma em `app/Modules/Notifications/templates/`.
+- Transporte `MAIL_DRIVER=smtp` (SMTP autenticado + TLS) com `brevo` preservado como padrão compatível; guia `docs/EMAIL.md` (SPF/DKIM/DMARC, cron/systemd, teste de entrega).
+- Migration `app/Modules/Notifications/migrations/202612082000_notifications_settings` (copia chaves de notificação para `settings`).
+- Testes `tests/test_notifications_etapa5.php` (atualizado) e `tests/test_notifications_prompt12.php`.
+
 - Detalhe do chamado em abas (conversa, detalhes, anexos, atividade, RMA e participantes), com resposta e nota interna em formulários separados. A nota interna não gera e-mail. Mesclar chamados duplicados move mensagens, anexos e participantes sem apagar nada; o admin pode desfazer. Migration `202612070400_merge_origin` (`origin_ticket_id` e índice em `merged_into_ticket_id`).
 - Teste `tests/test_ticket_detail.php`.
 
@@ -43,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Homologação de e-mail: um item na fila por destinatário real, entregue à lista de teste em um único envio; `requeue`/`manualResend` zera `attempts`.
 - O smoke do detalhe aceita a aba Atividade (`tickets.tab.activity`) no lugar da seção antiga de histórico.
 - A nota interna deixa de enfileirar e-mail para a equipe. A resposta pública não tem seletor de visibilidade: vai para todos os participantes, e a tela lista os destinatários antes do envio.
 - O front controller passa a despachar pelo manifesto dos módulos. As URLs `/?route=` e o HTML das telas permanecem. O menu sai dos manifestos, com os mesmos rótulos e `data-i18n`. Classes antigas em `src/` seguem como `class_alias`. Nenhuma migration.

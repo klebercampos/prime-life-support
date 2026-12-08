@@ -66,7 +66,7 @@ final class ValueSet
 
     public const ACCESS_PURPOSE = ['ticket_access', 'file_download', 'invite', 'password_reset', 'login', 'verify'];
 
-    public const OUTBOX_STATUS = ['pending', 'processing', 'sent', 'failed', 'cancelled'];
+    public const OUTBOX_STATUS = ['pending', 'processing', 'sent', 'failed', 'cancelled', 'skipped'];
 
     public const ATTEMPT_STATUS = ['sent', 'failed'];
 

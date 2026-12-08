@@ -17,21 +17,33 @@ final class Mailer
     }
 
     /**
+     * @param string|list<string> $to
      * @return array{ok: bool, mode: string, path?: string, error?: string}
      */
-    public function send(string $to, string $subject, string $bodyHtml, string $bodyText = ''): array
+    public function send(string|array $to, string $subject, string $bodyHtml, string $bodyText = ''): array
     {
         $fromAddress = (string) ($this->mailConfig['from_address'] ?? 'support@primelifescience.com');
         $fromName = (string) ($this->mailConfig['from_name'] ?? 'Prime Life Science Support');
+        $driver = strtolower(trim((string) ($this->mailConfig['driver'] ?? 'brevo')));
         $host = trim((string) ($this->mailConfig['host'] ?? ''));
-        $forceLog = !empty($this->mailConfig['force_local_log']);
+        $forceLog = !empty($this->mailConfig['force_local_log']) || $driver === 'log';
+        $toLabel = is_array($to) ? implode(', ', $to) : $to;
 
         if ($bodyText === '') {
             $bodyText = trim(strip_tags(str_replace(['<br>', '<br/>', '<br />'], "\n", $bodyHtml)));
         }
 
-        if ($forceLog || $host === '') {
-            return $this->logLocally($to, $subject, $bodyHtml, $bodyText, $fromAddress, $fromName);
+        // Never persist raw tokens/codes in local mail logs.
+        $logSubject = function_exists('redact_secrets') ? redact_secrets($subject) : $subject;
+        $logHtml = function_exists('redact_secrets') ? redact_secrets($bodyHtml) : $bodyHtml;
+        $logText = function_exists('redact_secrets') ? redact_secrets($bodyText) : $bodyText;
+
+        if ($forceLog || ($driver === 'smtp' && $host === '' && empty($this->mailConfig['password']))) {
+            return $this->logLocally($toLabel, $logSubject, $logHtml, $logText, $fromAddress, $fromName);
+        }
+
+        if ($driver === 'brevo' && $host === '' && trim((string) ($this->mailConfig['password'] ?? '')) === '') {
+            return $this->logLocally($toLabel, $logSubject, $logHtml, $logText, $fromAddress, $fromName);
         }
 
         $smtp = new SmtpTransport();
@@ -41,7 +53,7 @@ final class Mailer
         }
 
         // Optional legacy PHP mail() fallback (rarely useful on Windows/Laragon).
-        if (!empty($this->mailConfig['allow_mail_fallback'])) {
+        if (!empty($this->mailConfig['allow_mail_fallback']) && is_string($to)) {
             $headers = [
                 'MIME-Version: 1.0',
                 'Content-type: text/html; charset=UTF-8',
@@ -55,7 +67,7 @@ final class Mailer
             }
         }
 
-        $fallback = $this->logLocally($to, $subject, $bodyHtml, $bodyText, $fromAddress, $fromName);
+        $fallback = $this->logLocally($toLabel, $logSubject, $logHtml, $logText, $fromAddress, $fromName);
         $fallback['mode'] = 'log_fallback';
         $fallback['error'] = (string) ($smtpResult['error'] ?? 'smtp_failed');
         // For queue semantics: treat pure log_fallback after SMTP failure as failure

@@ -236,6 +236,13 @@ final class NotificationTemplates
     {
         $protocol = (string) ($ticket['protocol'] ?? '');
         $safe = htmlspecialchars(mb_substr(trim($preview), 0, 280), ENT_QUOTES, 'UTF-8');
+        $fromFile = $this->loadFile('ticket_message', $locale, [
+            'protocol' => $protocol,
+            'preview' => mb_substr(trim($preview), 0, 280),
+        ]);
+        if ($fromFile !== null) {
+            return $fromFile;
+        }
         $link = $this->linksForTicket($ticket);
 
         if ($locale === 'en-US') {
@@ -471,6 +478,117 @@ final class NotificationTemplates
         $lines = array_values(array_filter($lines, static fn ($l) => $l !== ''));
         $html = $this->mailer->buildHtml($title, $lines);
         return ['subject' => $subject, 'body_html' => $html, 'body_text' => strip_tags($html)];
+    }
+
+    /**
+     * @param array<string, mixed> $ticket
+     * @param array<string, mixed> $rma
+     * @return array{subject: string, body_html: string, body_text: string}
+     */
+    public function rmaIssued(array $ticket, array $rma, string $locale = 'pt-BR'): array
+    {
+        $file = $this->loadFile('rma_issued', $locale, [
+            'protocol' => (string) ($ticket['protocol'] ?? ''),
+            'rma_number' => (string) ($rma['rma_number'] ?? ''),
+            'contact' => (string) ($ticket['contact_person'] ?? ''),
+        ]);
+        if ($file !== null) {
+            return $file;
+        }
+
+        $protocol = (string) ($ticket['protocol'] ?? '');
+        $number = (string) ($rma['rma_number'] ?? '');
+        if ($locale === 'en-US') {
+            $subject = "RMA {$number} issued — {$protocol}";
+            $lines = [
+                'An RMA document was issued for your support ticket <strong>' . htmlspecialchars($protocol, ENT_QUOTES, 'UTF-8') . '</strong>.',
+                '<strong>RMA number:</strong> ' . htmlspecialchars($number, ENT_QUOTES, 'UTF-8'),
+                'Download the PDF from the ticket portal when available.',
+            ];
+            $title = 'RMA issued';
+        } else {
+            $subject = "RMA {$number} emitido — {$protocol}";
+            $lines = [
+                'Foi emitido um RMA para o chamado <strong>' . htmlspecialchars($protocol, ENT_QUOTES, 'UTF-8') . '</strong>.',
+                '<strong>Número do RMA:</strong> ' . htmlspecialchars($number, ENT_QUOTES, 'UTF-8'),
+                'Baixe o PDF no portal do chamado quando disponível.',
+            ];
+            $title = 'RMA emitido';
+        }
+        $html = $this->mailer->buildHtml($title, $lines);
+        return ['subject' => $subject, 'body_html' => $html, 'body_text' => strip_tags($html)];
+    }
+
+    /**
+     * @param array<string, mixed> $ticket
+     * @param array<string, mixed> $rma
+     * @return array{subject: string, body_html: string, body_text: string}
+     */
+    public function rmaStatusChanged(array $ticket, array $rma, string $locale = 'pt-BR'): array
+    {
+        $file = $this->loadFile('rma_status_changed', $locale, [
+            'protocol' => (string) ($ticket['protocol'] ?? ''),
+            'rma_number' => (string) ($rma['rma_number'] ?? ''),
+            'status' => (string) ($rma['status'] ?? ''),
+        ]);
+        if ($file !== null) {
+            return $file;
+        }
+
+        $protocol = (string) ($ticket['protocol'] ?? '');
+        $number = (string) ($rma['rma_number'] ?? '');
+        $status = (string) ($rma['status'] ?? '');
+        if ($locale === 'en-US') {
+            $subject = "RMA {$number} updated — {$protocol}";
+            $lines = [
+                'The RMA <strong>' . htmlspecialchars($number, ENT_QUOTES, 'UTF-8') . '</strong> status changed to <strong>'
+                . htmlspecialchars($status, ENT_QUOTES, 'UTF-8') . '</strong>.',
+            ];
+            $title = 'RMA status updated';
+        } else {
+            $subject = "RMA {$number} atualizado — {$protocol}";
+            $lines = [
+                'O status do RMA <strong>' . htmlspecialchars($number, ENT_QUOTES, 'UTF-8') . '</strong> mudou para <strong>'
+                . htmlspecialchars($status, ENT_QUOTES, 'UTF-8') . '</strong>.',
+            ];
+            $title = 'Status do RMA atualizado';
+        }
+        $html = $this->mailer->buildHtml($title, $lines);
+        return ['subject' => $subject, 'body_html' => $html, 'body_text' => strip_tags($html)];
+    }
+
+    /**
+     * Load a template file from templates/{locale}/{key}.php when present.
+     *
+     * @param array<string, scalar|null> $vars
+     * @return array{subject: string, body_html: string, body_text: string}|null
+     */
+    public function loadFile(string $key, string $locale, array $vars = []): ?array
+    {
+        $locale = $locale === 'en-US' ? 'en-US' : 'pt-BR';
+        $path = dirname(__DIR__) . '/templates/' . $locale . '/' . $key . '.php';
+        if (!is_file($path)) {
+            return null;
+        }
+        $mailer = $this->mailer;
+        /** @var mixed $result */
+        $result = require $path;
+        if (!is_array($result) || !isset($result['subject'], $result['body_html'])) {
+            return null;
+        }
+        $subject = (string) $result['subject'];
+        $html = (string) $result['body_html'];
+        foreach ($vars as $name => $value) {
+            $raw = (string) $value;
+            $safe = htmlspecialchars($raw, ENT_QUOTES, 'UTF-8');
+            $subject = str_replace('{' . $name . '}', $raw, $subject);
+            $html = str_replace('{' . $name . '}', $safe, $html);
+        }
+        return [
+            'subject' => $subject,
+            'body_html' => $html,
+            'body_text' => (string) ($result['body_text'] ?? strip_tags($html)),
+        ];
     }
 
     /**

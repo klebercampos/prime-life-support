@@ -3,8 +3,13 @@
 declare(strict_types=1);
 
 /**
- * Process pending notification outbox.
- * Usage: php scripts/process_notifications.php [limit]
+ * Process pending notification outbox (cron / systemd timer / manual CLI).
+ *
+ * Usage:
+ *   php scripts/process_notifications.php
+ *   php scripts/process_notifications.php 50
+ *
+ * Scheduling examples: docs/EMAIL.md
  */
 
 $root = dirname(__DIR__);

@@ -15,6 +15,7 @@ final class NotificationOutbox
     public const STATUS_SENT = 'sent';
     public const STATUS_FAILED = 'failed';
     public const STATUS_CANCELLED = 'cancelled';
+    public const STATUS_SKIPPED = 'skipped';
 
     public function __construct(private readonly PDO $db)
     {
@@ -77,7 +78,58 @@ final class NotificationOutbox
 
             return ['id' => (int) $this->db->lastInsertId(), 'duplicate' => false];
         } catch (PDOException $e) {
-            // Duplicate dedupe_key
+            if ($this->isDuplicateKey($e)) {
+                $existing = $this->findByDedupeKey($data['dedupe_key']);
+                return [
+                    'id' => $existing !== null ? (int) $existing['id'] : 0,
+                    'duplicate' => true,
+                ];
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array{id: int, duplicate: bool}
+     */
+    public function enqueueSkipped(array $data): array
+    {
+        $sql = 'INSERT INTO notification_outbox
+            (dedupe_key, ticket_id, event_type, template_key, recipient_email, recipient_name,
+             original_recipient_email, subject, body_html, body_text, visibility, status,
+             attempts, max_attempts, last_error, scheduled_at, meta_json)
+            VALUES
+            (:dedupe_key, :ticket_id, :event_type, :template_key, :recipient_email, :recipient_name,
+             :original_recipient_email, :subject, :body_html, :body_text, :visibility, :status,
+             0, 0, :last_error, NULL, :meta_json)';
+
+        try {
+            ValueSet::assert('outbox_status', self::STATUS_SKIPPED);
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([
+                'dedupe_key' => $data['dedupe_key'],
+                'ticket_id' => $data['ticket_id'] ?? null,
+                'event_type' => $data['event_type'],
+                'template_key' => $data['template_key'],
+                'recipient_email' => strtolower(trim((string) $data['recipient_email'])),
+                'recipient_name' => $data['recipient_name'] ?? null,
+                'original_recipient_email' => isset($data['original_recipient_email'])
+                    ? strtolower(trim((string) $data['original_recipient_email']))
+                    : null,
+                'subject' => $data['subject'],
+                'body_html' => $data['body_html'],
+                'body_text' => $data['body_text'] ?? null,
+                'visibility' => $data['visibility'] ?? null,
+                'status' => self::STATUS_SKIPPED,
+                'last_error' => mb_substr((string) ($data['last_error'] ?? 'ignored'), 0, 2000),
+                'meta_json' => isset($data['meta']) && is_array($data['meta'])
+                    ? json_encode($data['meta'], JSON_UNESCAPED_UNICODE)
+                    : null,
+            ]);
+
+            return ['id' => (int) $this->db->lastInsertId(), 'duplicate' => false];
+        } catch (PDOException $e) {
             if ($this->isDuplicateKey($e)) {
                 $existing = $this->findByDedupeKey($data['dedupe_key']);
                 return [
@@ -121,8 +173,6 @@ final class NotificationOutbox
     }
 
     /**
-     * Claim next pending rows for processing (simple status flip).
-     *
      * @return list<array<string, mixed>>
      */
     public function claimPending(int $limit = 25): array
@@ -185,7 +235,6 @@ final class NotificationOutbox
     {
         $final = $attemptNo >= $maxAttempts ? self::STATUS_FAILED : self::STATUS_PENDING;
         ValueSet::assert('outbox_status', $final);
-        // Backoff: 1, 2, 5, 10, 30 minutes
         $delayMinutes = match (true) {
             $attemptNo <= 1 => 1,
             $attemptNo === 2 => 2,
@@ -218,17 +267,33 @@ final class NotificationOutbox
     }
 
     /**
-     * Authorized manual requeue of a failed/cancelled item.
+     * Requeue failed/cancelled and reset attempts so the worker can retry.
      */
     public function requeue(int $id): bool
     {
         $stmt = $this->db->prepare(
             "UPDATE notification_outbox
              SET status = 'pending',
+                 attempts = 0,
                  scheduled_at = NULL,
                  last_error = NULL,
                  updated_at = CURRENT_TIMESTAMP
              WHERE id = :id AND status IN ('failed', 'cancelled')"
+        );
+        $stmt->execute(['id' => $id]);
+        return $stmt->rowCount() > 0;
+    }
+
+    public function resetAttempts(int $id): bool
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE notification_outbox
+             SET attempts = 0,
+                 scheduled_at = NULL,
+                 last_error = NULL,
+                 status = 'pending',
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = :id AND status IN ('pending', 'failed', 'cancelled')"
         );
         $stmt->execute(['id' => $id]);
         return $stmt->rowCount() > 0;
@@ -264,6 +329,80 @@ final class NotificationOutbox
         return $this->db->query(
             'SELECT * FROM notification_outbox ORDER BY created_at DESC, id DESC LIMIT ' . $limit
         )->fetchAll();
+    }
+
+    /**
+     * @param array{status?: ?string, event?: ?string, date_from?: ?string, date_to?: ?string, page?: int, per_page?: int} $filters
+     * @return array{rows: list<array<string, mixed>>, total: int, page: int, per_page: int}
+     */
+    public function search(array $filters = []): array
+    {
+        $page = max(1, (int) ($filters['page'] ?? 1));
+        $perPage = max(1, min(100, (int) ($filters['per_page'] ?? 40)));
+        $where = ['1=1'];
+        $params = [];
+
+        $status = trim((string) ($filters['status'] ?? ''));
+        if ($status !== '') {
+            $where[] = 'status = :status';
+            $params['status'] = $status;
+        }
+        $event = trim((string) ($filters['event'] ?? ''));
+        if ($event !== '') {
+            $where[] = '(event_type = :event OR template_key = :event2)';
+            $params['event'] = $event;
+            $params['event2'] = $event;
+        }
+        $dateFrom = trim((string) ($filters['date_from'] ?? ''));
+        if ($dateFrom !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
+            $where[] = 'created_at >= :date_from';
+            $params['date_from'] = $dateFrom . ' 00:00:00';
+        }
+        $dateTo = trim((string) ($filters['date_to'] ?? ''));
+        if ($dateTo !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) {
+            $where[] = 'created_at <= :date_to';
+            $params['date_to'] = $dateTo . ' 23:59:59';
+        }
+
+        $sqlWhere = implode(' AND ', $where);
+        $countStmt = $this->db->prepare("SELECT COUNT(*) FROM notification_outbox WHERE {$sqlWhere}");
+        $countStmt->execute($params);
+        $total = (int) $countStmt->fetchColumn();
+
+        $offset = ($page - 1) * $perPage;
+        $stmt = $this->db->prepare(
+            "SELECT * FROM notification_outbox WHERE {$sqlWhere}
+             ORDER BY created_at DESC, id DESC
+             LIMIT {$perPage} OFFSET {$offset}"
+        );
+        $stmt->execute($params);
+
+        return [
+            'rows' => $stmt->fetchAll(),
+            'total' => $total,
+            'page' => $page,
+            'per_page' => $perPage,
+        ];
+    }
+
+    /**
+     * @return array{pending: int, failed: int, sent: int, skipped: int}
+     */
+    public function counts(): array
+    {
+        $out = ['pending' => 0, 'failed' => 0, 'sent' => 0, 'skipped' => 0];
+        $rows = $this->db->query(
+            "SELECT status, COUNT(*) AS c FROM notification_outbox
+             WHERE status IN ('pending','failed','sent','skipped')
+             GROUP BY status"
+        )->fetchAll();
+        foreach ($rows as $row) {
+            $status = (string) ($row['status'] ?? '');
+            if (isset($out[$status])) {
+                $out[$status] = (int) $row['c'];
+            }
+        }
+        return $out;
     }
 
     private function recordAttempt(

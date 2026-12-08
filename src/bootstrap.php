@@ -188,7 +188,9 @@ if (!function_exists('redact_secrets')) {
     function redact_secrets(string $text): string
     {
         $text = preg_replace('/([?&]token=)[^&\s"\']+/i', '$1[redacted]', $text) ?? $text;
+        $text = preg_replace('/https?:\/\/[^\s"\'<>]*[?&]token=[^\s"\'<>]+/i', '[link de acesso]', $text) ?? $text;
         $text = preg_replace('/(access-code\s*[:=]\s*)\d{6}/i', '$1[redacted]', $text) ?? $text;
+        $text = preg_replace('/\b(código|code)\s*[:=]?\s*\d{6}\b/iu', '$1: [redacted]', $text) ?? $text;
         $text = preg_replace('/\b(password|passwd|secret|authorization)=[^\s&]+/i', '$1=[redacted]', $text) ?? $text;
         return $text;
     }

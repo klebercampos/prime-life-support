@@ -6,10 +6,12 @@ namespace App\Modules\Notifications\Listeners;
 
 use App\Helpers\Mailer;
 use App\Helpers\TicketNotifier;
+use App\Helpers\Visibility;
+use App\Modules\Notifications\Services\NotificationTemplates;
+use App\Modules\Tickets\Repositories\Ticket as TicketRepo;
 
 /**
  * Notifications reacts to domain events. Tickets does not call this module.
- * RMA events are observed without sending a new email: issuance does not email today.
  */
 final class DomainListener
 {
@@ -34,7 +36,7 @@ final class DomainListener
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{ok: bool, id?: int, duplicate?: bool, processed?: bool, error?: string}
+     * @return array{ok: bool, id?: int, duplicate?: bool, processed?: bool, error?: string, skipped?: bool}
      */
     public function onVerificationRequested(array $payload): array
     {
@@ -50,7 +52,7 @@ final class DomainListener
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{ok: bool, id?: int}
+     * @return array{ok: bool, id?: int, skipped?: bool}
      */
     public function onTicketVerified(array $payload): array
     {
@@ -75,7 +77,7 @@ final class DomainListener
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{ok: bool, id?: int}
+     * @return array{ok: bool, id?: int, skipped?: bool}
      */
     public function onParticipantVerified(array $payload): array
     {
@@ -103,7 +105,7 @@ final class DomainListener
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{ok: bool, id?: int}
+     * @return array{ok: bool, id?: int, skipped?: bool}
      */
     public function onAccessLinkRequested(array $payload): array
     {
@@ -172,7 +174,7 @@ final class DomainListener
     public function onMessageCreated(array $payload): array
     {
         $visibility = (string) ($payload['visibility'] ?? '');
-        if (\App\Helpers\Visibility::isInternal($visibility) || array_key_exists('notify', $payload) && $payload['notify'] === false) {
+        if (Visibility::isInternal($visibility) || array_key_exists('notify', $payload) && $payload['notify'] === false) {
             return ['sent' => 0, 'skipped_internal' => true];
         }
 
@@ -204,11 +206,11 @@ final class DomainListener
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{ok: bool, mode: string, path?: string, error?: string}
+     * @return array{ok: bool, id?: int, skipped?: bool, mode?: string, path?: string, error?: string}
      */
     public function onParticipantInvited(array $payload): array
     {
-        if (trim((string) ($payload['code'] ?? '')) !== '') {
+        if (trim((string) ($payload['code'] ?? '')) !== '' || trim((string) ($payload['access_url'] ?? '')) !== '') {
             return $this->sendAccessMail(
                 $payload,
                 'access.mail.invite.subject',
@@ -219,19 +221,38 @@ final class DomainListener
             );
         }
 
-        $config = app_config();
-        $mailer = new Mailer(
-            $config['mail'] ?? [],
-            (string) ($config['app']['root_path'] ?? dirname(__DIR__, 4)),
-            $config['company'] ?? []
+        // Fallback invite without code/url still goes through the queue (homologation-aware).
+        $ticket = is_array($payload['ticket'] ?? null) ? $payload['ticket'] : [];
+        $locale = (string) ($payload['locale'] ?? 'pt-BR');
+        $email = strtolower(trim((string) ($payload['email'] ?? '')));
+        $accessUrl = trim((string) ($payload['access_url'] ?? ''));
+        $protocol = (string) ($ticket['protocol'] ?? '');
+        $subject = $locale === 'en-US'
+            ? "Ticket access invite — {$protocol}"
+            : "Convite de acesso ao chamado — {$protocol}";
+        $html = $this->html(
+            $locale === 'en-US' ? 'Ticket access invite' : 'Convite de acesso ao chamado',
+            [
+                $locale === 'en-US'
+                    ? 'You were invited to follow a support ticket.'
+                    : 'Você foi convidado(a) a acompanhar um chamado.',
+                $accessUrl !== ''
+                    ? '<a href="' . htmlspecialchars($accessUrl, ENT_QUOTES, 'UTF-8') . '">'
+                        . htmlspecialchars($this->text('access.mail.verify.link', $locale), ENT_QUOTES, 'UTF-8')
+                        . '</a>'
+                    : '',
+            ]
         );
 
-        return $mailer->sendTicketInvite(
-            is_array($payload['ticket'] ?? null) ? $payload['ticket'] : [],
-            (string) ($payload['email'] ?? ''),
-            (string) ($payload['access_url'] ?? ''),
-            (string) ($payload['viewer_role'] ?? 'end_customer'),
-            (string) ($payload['locale'] ?? 'pt-BR')
+        return $this->queueAccessMail(
+            $email,
+            $email,
+            $subject,
+            $html,
+            (int) ($ticket['id'] ?? 0),
+            'participant_invite',
+            'access_invite',
+            substr(hash('sha256', $email . '|' . $protocol . '|' . $accessUrl), 0, 16)
         );
     }
 
@@ -262,21 +283,101 @@ final class DomainListener
     }
 
     /**
-     * Observed only. Issuing an RMA does not send mail in the current behavior.
-     *
      * @param array<string, mixed> $payload
+     * @return array{sent: int}
      */
-    public function onRmaIssued(array $payload): void
+    public function onRmaIssued(array $payload): array
     {
+        return $this->notifyRma($payload, 'rma_issued', 'rma_issued', true);
     }
 
     /**
-     * Observed only. An RMA lifecycle change does not send mail in the current behavior.
-     *
      * @param array<string, mixed> $payload
+     * @return array{sent: int}
      */
-    public function onRmaStatusChanged(array $payload): void
+    public function onRmaStatusChanged(array $payload): array
     {
+        return $this->notifyRma($payload, 'rma_status_changed', 'rma_status_changed', false);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     * @return array{sent: int}
+     */
+    private function notifyRma(array $payload, string $eventType, string $templateKey, bool $issued): array
+    {
+        $ticketId = (int) ($payload['ticket_id'] ?? 0);
+        $locale = (string) ($payload['locale'] ?? 'pt-BR');
+        $ticket = is_array($payload['ticket'] ?? null)
+            ? $payload['ticket']
+            : (($ticketId > 0) ? ((new TicketRepo(db()))->findById($ticketId) ?? []) : []);
+        $rma = [
+            'rma_number' => (string) ($payload['rma_number'] ?? ''),
+            'status' => (string) (($payload['fields']['status'] ?? null) ?? ($payload['status'] ?? '')),
+        ];
+
+        $config = app_config();
+        $mailer = new Mailer(
+            $config['mail'] ?? [],
+            (string) ($config['app']['root_path'] ?? dirname(__DIR__, 4)),
+            $config['company'] ?? []
+        );
+        $templates = new NotificationTemplates($mailer, $config['company'] ?? [], (string) ($config['app']['url'] ?? ''));
+        $tpl = $issued
+            ? $templates->rmaIssued($ticket, $rma, $locale)
+            : $templates->rmaStatusChanged($ticket, $rma, $locale);
+
+        $notifier = $this->notifier();
+        $recipients = $notifier->service()->isEnabled()
+            ? (new \App\Modules\Notifications\Services\NotificationRecipients(db()))
+                ->forVisibility($ticket, Visibility::EVERYONE)
+            : [];
+
+        // RMA goes to active external participants only (not internal staff by default for issued).
+        $external = array_values(array_filter(
+            $recipients,
+            static fn (array $r): bool => ($r['audience'] ?? '') !== 'internal'
+        ));
+        if ($external === []) {
+            $external = [[
+                'email' => (string) ($ticket['email'] ?? ''),
+                'name' => (string) ($ticket['contact_person'] ?? ''),
+                'audience' => 'end_customer',
+            ]];
+        }
+
+        $count = 0;
+        $fingerprint = $eventType . '|' . ($rma['rma_number'] ?? '') . '|' . ($rma['status'] ?? '') . '|' . time();
+        foreach ($external as $r) {
+            $res = $notifier->service()->enqueue([
+                'ticket_id' => $ticketId > 0 ? $ticketId : null,
+                'event_type' => $eventType,
+                'template_key' => $templateKey,
+                'recipient_email' => (string) ($r['email'] ?? ''),
+                'recipient_name' => (string) ($r['name'] ?? ''),
+                'subject' => $tpl['subject'],
+                'body_html' => $tpl['body_html'],
+                'body_text' => $tpl['body_text'],
+                'visibility' => Visibility::EVERYONE,
+                'skip_reason' => 'ignored: no email',
+                'dedupe_key' => $notifier->service()->buildDedupeKey(
+                    $eventType,
+                    $templateKey,
+                    $ticketId,
+                    (string) ($r['email'] ?? 'none'),
+                    $fingerprint
+                ),
+                'meta' => [
+                    'rma_number' => $rma['rma_number'],
+                    'content_fingerprint' => $fingerprint,
+                ],
+            ]);
+            if (!empty($res['ok']) && empty($res['duplicate']) && empty($res['skipped'])) {
+                $count++;
+            }
+        }
+
+        return ['sent' => $count];
     }
 
     private function notifier(): TicketNotifier
@@ -286,7 +387,7 @@ final class DomainListener
 
     /**
      * @param array<string, mixed> $payload
-     * @return array{ok: bool, id?: int}
+     * @return array{ok: bool, id?: int, skipped?: bool}
      */
     private function sendAccessMail(
         array $payload,
@@ -323,7 +424,7 @@ final class DomainListener
     }
 
     /**
-     * @return array{ok: bool, id?: int, duplicate?: bool, processed?: bool, error?: string}
+     * @return array{ok: bool, id?: int, duplicate?: bool, processed?: bool, error?: string, skipped?: bool}
      */
     private function queueAccessMail(
         string $email,
@@ -335,11 +436,8 @@ final class DomainListener
         string $templateKey,
         string $fingerprint
     ): array {
-        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return ['ok' => false, 'error' => 'invalid_recipient'];
-        }
         $notifier = $this->notifier();
-        $result = $notifier->service()->enqueue([
+        return $notifier->service()->enqueue([
             'ticket_id' => $ticketId,
             'event_type' => $eventType,
             'template_key' => $templateKey,
@@ -348,21 +446,18 @@ final class DomainListener
             'subject' => $subject,
             'body_html' => $html,
             'body_text' => trim(html_entity_decode(strip_tags(str_replace(['<br>', '</p>'], "\n", $html)))),
-            'visibility' => \App\Helpers\Visibility::EVERYONE,
+            'visibility' => Visibility::EVERYONE,
+            'priority' => true,
+            'skip_reason' => 'ignored: no email',
             'dedupe_key' => $notifier->service()->buildDedupeKey(
                 $eventType,
                 $templateKey,
                 (int) $ticketId,
-                $email,
+                $email !== '' ? $email : 'none',
                 $fingerprint
             ),
-            'meta' => ['kind' => $templateKey],
+            'meta' => ['kind' => $templateKey, 'content_fingerprint' => $fingerprint],
         ]);
-        if (empty($result['processed']) && !empty($result['id']) && empty($result['duplicate'])) {
-            $notifier->service()->processOne((int) $result['id']);
-        }
-
-        return $result;
     }
 
     /**
