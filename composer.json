@@ -1,0 +1,25 @@
+{
+    "name": "prime-life/support-desk",
+    "description": "Prime Life Support Desk",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.2"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "php scripts/run_tests.php",
+        "test:php": "php scripts/run_tests.php --php-only",
+        "test:e2e": "php scripts/run_tests.php --e2e-only"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

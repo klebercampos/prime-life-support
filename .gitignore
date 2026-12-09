@@ -7,3 +7,11 @@ massa_teste.sql
 *.eml.txt
 storage/private/
 storage/tmp_*
+storage/e2e-credentials.json
+storage/tmp_e2e/
+vendor/
+node_modules/
+.phpunit.cache/
+test-results/
+playwright-report/
+playwright/.cache/

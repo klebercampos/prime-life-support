@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Suíte de testes e QA (Prompt 14): PHPUnit (unitário + integração em MySQL `prime_support_test` com migrations), Playwright E2E (1280px / 390px) com axe, `docs/TESTES.md`, checklist manual `docs/QA_CHECKLIST.md`, fixtures fictícias (`@example.test`), runner `php scripts/run_tests.php` e pipeline GitHub Actions (`.github/workflows/tests.yml`) que falha o PR se a suíte falhar. Sem migration de schema.
+- Cobertura mínima: máquina de estados, visibilidade, upload, CSRF, login/rate limit, papéis combináveis, RMA concorrente, migrations, homologação de e-mail, datas/idiomas, acesso sem conta, QR/equipamentos, mesclagem e fluxos E2E principais.
+
 - Módulos Organizations e Users (Prompt 13): cadastro de organizações com tela própria de criação/edição, busca/filtros/paginação, desativação bloqueada com chamados abertos, contatos (e-mail principal obrigatório para distribuidor), tipos na mesma ordem (`prime`, `distributor`, `end_customer`) e Ativo como Sim/Não. Impossível criar segunda organização `prime`.
 - Papéis combináveis via tabela `user_roles` (migration expand a partir de `users.role`): admin/agent/finance, tela rápida para atribuir/remover `finance` com `audit_log`, ativar/desativar, redefinir senha por e-mail, forçar troca de senha, último acesso; impede remover o último admin. Cabeçalho da equipe fixo com `Voltar` visível e `scroll-padding-top`.
 - Migration `app/Modules/Users/migrations/202612082100_user_roles_expand`.

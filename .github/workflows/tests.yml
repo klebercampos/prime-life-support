@@ -1,0 +1,91 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main, master]
+
+jobs:
+  phpunit-and-e2e:
+    name: PHPUnit + Playwright
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: yes
+          MYSQL_DATABASE: prime_support
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      APP_ENV: testing
+      APP_URL: http://127.0.0.1:8765
+      DB_DRIVER: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: prime_support
+      DB_USERNAME: root
+      DB_PASSWORD: ""
+      MAIL_DRIVER: log
+      NOTIFICATIONS_PROCESS_AFTER_ENQUEUE: "false"
+      E2E_BASE_URL: http://127.0.0.1:8765
+      E2E_HOST: 127.0.0.1
+      E2E_PORT: "8765"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql, mbstring, fileinfo
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Create .env
+        run: |
+          cat > .env <<'EOF'
+          APP_NAME="Prime Life Science Support"
+          APP_URL=http://127.0.0.1:8765
+          APP_ENV=testing
+          APP_DEBUG=false
+          APP_LOCALE=pt-BR
+          DB_DRIVER=mysql
+          DB_HOST=127.0.0.1
+          DB_PORT=3306
+          DB_DATABASE=prime_support
+          DB_USERNAME=root
+          DB_PASSWORD=
+          MAIL_DRIVER=log
+          NOTIFICATIONS_ENABLED=true
+          NOTIFICATIONS_PROCESS_AFTER_ENQUEUE=false
+          ADMIN_SEED_EMAIL=admin@example.test
+          ADMIN_SEED_PASSWORD=ChangeMe-Prime-2026!
+          ADMIN_SEED_NAME="Administrador QA"
+          COMPANY_EMAIL=support@example.test
+          EOF
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Install npm dependencies
+        run: npm ci || npm install --no-fund --no-audit
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run full suite
+        run: php scripts/run_tests.php
