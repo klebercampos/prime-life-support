@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Documentação gerada e mantida (Prompt 15): `scripts/docs.php` regenera `docs/ARQUITETURA.md` (manifestos) e `docs/MODELO_DE_DADOS.md` (schema/migrations); `docs/RELEASE.md` (checklist com `docs.php`, testes, tag, deploy, `/health`, rollback); `docs/ACESSO_SEM_CONTA.md` (fluxos para a equipe); `docs/MODULOS.md` atualizado como guia para módulo novo; `docs/ESPECIFICACAO.md` alinhada (§7.2, §15) com seção 17 de divergências; placeholders no lugar de senhas/IP/e-mails pessoais em docs de histórico.
+
 - Suíte de testes e QA (Prompt 14): PHPUnit (unitário + integração em MySQL `prime_support_test` com migrations), Playwright E2E (1280px / 390px) com axe, `docs/TESTES.md`, checklist manual `docs/QA_CHECKLIST.md`, fixtures fictícias (`@example.test`), runner `php scripts/run_tests.php` e pipeline GitHub Actions (`.github/workflows/tests.yml`) que falha o PR se a suíte falhar. Sem migration de schema.
 - Cobertura mínima: máquina de estados, visibilidade, upload, CSRF, login/rate limit, papéis combináveis, RMA concorrente, migrations, homologação de e-mail, datas/idiomas, acesso sem conta, QR/equipamentos, mesclagem e fluxos E2E principais.
 
@@ -47,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Eventos de domínio entre Tickets, Portal, RMA e Notifications: `ticket.created`, `ticket.status_changed`, `ticket.assigned`, `message.created`, `attachment.added`, `participant.invited`, `rma.issued`, `rma.status_changed`.
 - Services públicos para gravação entre módulos: `OrganizationsService`, `ParticipantsService`, `EquipmentService`.
 - Smoke dos fluxos atuais em `tests/smoke_flows.php` e contrato do carregador em `tests/test_core_modules.php` (inclui a prova do módulo Hello, removido ao final).
-- Endurecimento de segurança (seção 10): `App\Core\RateLimiter`, `App\Core\AuditLog`, `App\Core\SecurityHeaders`, recuperação de senha, troca obrigatória da senha padrão `Prime123`, migration `202612062100_security_hardening` (`rate_limits`, `audit_log`, `must_change_password`, migração de anexos legados).
+- Endurecimento de segurança (seção 10): `App\Core\RateLimiter`, `App\Core\AuditLog`, `App\Core\SecurityHeaders`, recuperação de senha, troca obrigatória da senha padrão de seed, migration `202612062100_security_hardening` (`rate_limits`, `audit_log`, `must_change_password`, migração de anexos legados).
 - Documentação operacional de segurança em `docs/SEGURANCA.md` (código vs. infraestrutura).
 - Teste automatizado `tests/test_security_hardening.php`.
 - Migrations versionadas (`php scripts/migrate.php up|down|status`, opção `--pretend`) com tabela `schema_migrations`. A baseline é carimbada em bancos já existentes, sem recriar tabelas. `down` desfaz só o último lote; a baseline não é reversível e não apaga dados.

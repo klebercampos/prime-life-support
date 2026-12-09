@@ -4,10 +4,10 @@ Não quero um sistema de emissão de RMA, mas sim um sistema de ticket de atendi
 veja o md desse sistema. 
 
 Você é um arquiteto de software e um expert em Software Quality Assurance, UI e UX. Revise esse meu arquivo MD. Revise o site em 
-http://2.29.177.13/?route=ticket/create
-sistema administrativo em: http://2.29.177.13/?route=auth/login ou http://2.29.177.13/?route=admin
-login: admin@primelifescience.com 
-senha: Prime123
+https://support.exemplo.com/?route=ticket/create
+sistema administrativo em: https://support.exemplo.com/?route=auth/login ou https://support.exemplo.com/?route=admin
+login: admin@example.test 
+senha: <senha-do-ambiente>
 
 Veja pontos de melhorias, remova coisas desnecessárias
 
@@ -507,7 +507,7 @@ bash
 exit
 Parte C — Trocar a senha do admin do sistema
 
-No navegador, entre no painel e vá em Usuários. Procure admin@primelifescience.com e troque a senha. Se não houver a opção, me avise (o Prompt 3 cria o fluxo de troca de senha). Escolha uma senha que não seja a que foi compartilhada antes.
+No navegador, entre no painel e vá em Usuários. Procure o usuário admin do ambiente e troque a senha. Se não houver a opção, me avise (o Prompt 3 cria o fluxo de troca de senha). Escolha uma senha que não seja a que foi compartilhada antes.
 
 Como o .env também existe no seu computador, atualize nele a DB_PASSWORD só se você usar o mesmo banco do servidor localmente. Normalmente o banco local é outro e não precisa mudar.
 

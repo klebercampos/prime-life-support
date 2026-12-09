@@ -14,7 +14,7 @@ Documento do que o aplicativo já aplica e do que depende de infraestrutura (voc
 - Limite de tentativas por e-mail e por IP via `App\Core\RateLimiter` (`rate_limits`) + atraso progressivo entre falhas.
 - Mensagem de erro genérica (`auth.error.invalid`) — não distingue usuário inexistente, senha errada ou rate limit.
 - “Esqueci minha senha”: token de uso único, só hash no banco, validade curta (`PASSWORD_RESET_TTL`, padrão 30 min). O token nunca é gravado em log.
-- Contas cuja senha ainda é a padrão inicial `Prime123` recebem `must_change_password=1` e são obrigadas a trocar antes de usar o painel.
+- Contas cuja senha ainda é a padrão inicial de seed (valor só em fixture/ambiente, nunca na documentação) recebem `must_change_password=1` e são obrigadas a trocar antes de usar o painel.
 
 ### CSRF e escape
 - Todo formulário POST envia `_csrf`; o servidor rejeita POST sem token válido.

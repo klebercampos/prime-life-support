@@ -76,8 +76,8 @@ C:\laragon\bin\php\php-8.3.37-Win32-vs16-x64\php.exe migrations/migrate_phase4.p
 ### Login administrativo (seed Fase 1)
 
 - URL: `/?route=auth/login`  
-- E-mail: `admin@primelifescience.com`  
-- Senha: `ChangeMe-Prime-2026!`  
+- E-mail: `admin@example.test`  
+- Senha: `<definir-no-seed-local>`  
 - Trocar a senha após o primeiro uso  
 
 ---

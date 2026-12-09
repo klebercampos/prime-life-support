@@ -1,8 +1,8 @@
-# Módulos
+# Guia de módulos
 
-O Prime Life Support Desk carrega cada capacidade a partir de `app/Modules/<Nome>/`. O front controller (`public/index.php`) só inicia o `App\Core\Kernel`. Rotas, menu e ouvintes vêm dos manifestos. A especificação de arquitetura continua em `docs/ESPECIFICACAO.md`, seção 8.
+O Prime Life Support Desk carrega cada capacidade a partir de `app/Modules/<Nome>/`. O front controller (`public/index.php`) só inicia o `App\Core\Kernel`. Rotas, menu e ouvintes vêm dos manifestos. A especificação de arquitetura está em `docs/ESPECIFICACAO.md` §8. O inventário gerado a partir dos manifestos está em `docs/ARQUITETURA.md` (`php scripts/docs.php`).
 
-Nesta etapa o comportamento e o HTML visível permanecem os atuais. As URLs continuam `/?route=...`. Não há migration de dados.
+URLs continuam no formato `/?route=...`.
 
 ## Contrato (`module.php`)
 
@@ -16,98 +16,153 @@ Cada pasta de módulo devolve um array:
 | `routes` | Caminho de `routes.php`. O arquivo devolve uma função `(Router, Container)`. |
 | `permissions` | Mapa descritivo de permissões do módulo. A checagem de cada tela continua no controller. |
 | `menu` | Itens do menu. Ver abaixo. |
-| `events` | Eventos que o módulo escuta: nome => `[Classe::class, 'método']`. |
+| `events` | Eventos que o módulo **escuta**: nome => `[Classe::class, 'método']`. |
 | `flag` | Chave em `settings`. Ausente, vazia ou qualquer valor fora de `0`, `false`, `off` e `no` deixa o módulo ligado. |
-| `migrations` | Pasta `migrations/` do módulo. O `Migrator` já varre `app/Modules/*/migrations`. Nesta etapa as pastas estão vazias; o histórico continua em `database/migrations` e em `migrations/`. |
+| `migrations` | Pasta `migrations/` do módulo. O `Migrator` varre `app/Modules/*/migrations` e `database/migrations`. |
 
-`routes.php` e `module.php` são carregados com `require` (não `require_once`), para o kernel poder subir mais de uma vez no mesmo processo, como nos testes.
+`routes.php` e `module.php` são carregados com `require` (não `require_once`), para o kernel poder subir mais de uma vez no mesmo processo (testes).
+
+## Estrutura mínima de um módulo novo
+
+```text
+app/Modules/Hello/
+├── module.php
+├── routes.php
+├── Controllers/
+├── Services/          # opcional — API pública para outros módulos
+├── Repositories/      # só este módulo acessa suas tabelas
+├── Views/
+├── lang/
+│   ├── pt-BR.php
+│   └── en-US.php
+├── migrations/        # YYYYMMDDHHMM_descricao.php com up()/down()
+└── tests/             # opcional
+```
 
 ## Menu
 
-O `App\Core\Menu` monta o `<nav>` a partir dos manifestos. Cada item tem `label_key`, `label` (texto de reserva em português, igual ao que a tela já mostrava), `href`, `permission`, `order` e `active`.
+O `App\Core\Menu` monta o `<nav>` a partir dos manifestos. Cada item tem `label_key`, `label` (texto de reserva), `href`, `permission`, `order` e `active`.
 
 Permissões de item:
 
 - `public` — sempre visível
 - `distributor` — papel `distributor`
 - `staff` — `admin` ou `agent`
+- `operations` — equipe operacional do painel (`admin` / `agent`)
 - `admin` — só `admin`
 
-Ordem atual: abrir chamado (10), acompanhar (20), portal do distribuidor e painel (30), equipamento (40), organizações (50), notificações (60), usuários (70). O link de acesso da equipe continua no rodapé. O seletor de idioma e o logout continuam no layout.
+Ordem típica: abrir chamado (10), acompanhar (20), portal do distribuidor e painel (30), equipamento (40), organizações (50), notificações (60), usuários (70). O link de acesso da equipe fica no rodapé.
 
-O atributo `data-i18n` segue apontando para `public/js/i18n.js`. Os arquivos `lang/pt-BR.php` e `lang/en-US.php` guardam as chaves de menu e mensagens de servidor. A extração completa dos textos das telas é o Prompt 5.
+Textos de interface usam chaves em `lang/pt-BR.php` e `lang/en-US.php` do módulo. Códigos internos (status, papéis, visibilidade) ficam em inglês e são traduzidos na exibição.
 
 ## Feature flag
 
 Chave sugerida: `module.<nome-em-minúsculas>.enabled` (exemplo: `module.rma.enabled`).
 
-Módulo desligado não registra rotas, não entra no menu e não registra ouvintes. Módulo sem chave em `settings` permanece ligado. Erro ao ler `settings` também mantém o padrão (ligado). Desligar um módulo não apaga a pasta: quem depende dele ainda sobe.
+Módulo desligado não registra rotas, não entra no menu e não registra ouvintes. Módulo sem chave em `settings` permanece ligado. Desligar um módulo não apaga a pasta: quem depende dele ainda sobe.
 
 ## Eventos
 
-`domain_event('nome', $payload)` entrega o payload, em ordem de registro, aos ouvintes e devolve a lista de retornos. Sem kernel carregado (script que não chama `Kernel::boot`), devolve lista vazia.
+`domain_event('nome', $payload)` entrega o payload, em ordem de registro, aos ouvintes e devolve a lista de retornos. Sem kernel carregado, devolve lista vazia.
 
-Nesta etapa o Tickets, o Portal e o RMA publicam; o Notifications escuta. Tickets não importa Notifications.
+Módulos **não** importam uns aos outros para efeitos colaterais: publicam eventos; Notifications (e futuros ouvintes) escutam.
 
-| Evento | Quem publica | Efeito atual |
+| Evento | Quem publica (típico) | Quem escuta |
 |---|---|---|
-| `ticket.created` | abertura pública | o retorno de `TicketNotifier::onTicketOpened` continua alimentando o flash `mail_mode` |
-| `ticket.assigned` | atribuir e assumir | `onTicketAssigned`; se o payload traz `previous` (array), também `onResponsibilityTransferred` |
-| `ticket.status_changed` | mudança de status | `onStatusChanged` |
-| `message.created` | resposta da equipe e do participante | `onNewMessage` |
-| `attachment.added` | anexo na mensagem do participante | `onAttachmentAdded` |
-| `participant.invited` | convite da equipe | o mesmo `Mailer::sendTicketInvite`, com a URL do token só na memória |
-| `rma.issued` | emissão | ouvinte vazio: hoje a emissão não envia e-mail |
-| `rma.status_changed` | ciclo de vida do RMA | ouvinte vazio, pelo mesmo motivo |
+| `ticket.verification_requested` | Access | Notifications |
+| `ticket.verified` | Access | Notifications |
+| `ticket.created` | Portal / Access (após confirmação) | Notifications |
+| `ticket.status_changed` | Tickets | Notifications |
+| `ticket.assigned` | Tickets | Notifications |
+| `ticket.merged` | Tickets | Notifications |
+| `message.created` | Tickets / Access | Notifications |
+| `attachment.added` | Tickets / Access | Notifications |
+| `participant.invited` | Participants / Tickets | Notifications |
+| `participant.verified` | Access | Notifications |
+| `access.link_requested` | Access | Notifications |
+| `rma.issued` | Rma | Notifications |
+| `rma.status_changed` | Rma | Notifications |
 
-O módulo Access publica `ticket.verification_requested`, `ticket.verified`, `participant.verified` e `access.link_requested`. O Notifications envia esses e-mails. `ticket.created` da abertura pública só dispara depois da confirmação do e-mail, com `staff_only` para a equipe. `ticket.merged` continua fora desta etapa.
+Inventário por módulo: `docs/ARQUITETURA.md`.
 
 ## Services e repositórios
 
-Código do mesmo módulo pode usar o próprio repositório. Outro módulo grava por um Service público:
+Código do mesmo módulo pode usar o próprio repositório. Outro módulo grava por um Service público, por exemplo:
 
-- `OrganizationsService` — organização e contato criados na abertura do chamado
+- `OrganizationsService` — organização e contato na abertura do chamado
 - `ParticipantsService` — inclusão e remoção de participante
-- `EquipmentService` — equipamento criado na abertura e a lista `PURCHASE_ORIGINS`
+- `EquipmentService` — equipamento na abertura e lista `PURCHASE_ORIGINS`
 
-Os `SELECT` com junção que já existiam (detalhe do ticket, indicadores do painel, RMA) permanecem no repositório da tela. Não foram reescritos.
+Nunca acesse tabelas de outro módulo diretamente.
 
-`Auth`, `Mailer`, `Visibility` e `AccessToken` ficam no Core (`src/Helpers` e `src/Models`). O módulo Access usa a tabela `access_tokens` para link mágico (`login`) e confirmação (`verify`). Convite e redefinição de senha continuam nas mesmas linhas, com o hash e a expiração originais.
-
-As classes antigas `App\Controllers\*`, `App\Models\*` e `App\Helpers\*` que mudaram de pasta continuam existindo como `class_alias` no caminho antigo, para a suíte e os scripts que já as usam.
+`Auth`, `Mailer`, `Visibility` e utilitários de token ficam no Core. O módulo Access usa `access_tokens`, `email_verifications` e `participant_sessions` para link mágico e confirmação. Convite e redefinição de senha da **equipe** também usam tokens com hash e expiração.
 
 ## Módulos instalados
 
-| Módulo | Depende de | Dono das rotas atuais |
+| Módulo | Depende de | Responsabilidade |
 |---|---|---|
-| Users | — | login, senha e usuários |
-| Equipment | — | histórico por série e exportação |
-| Attachments | — | download de anexo |
-| Notifications | — | fila e tela de notificações; escuta os eventos acima |
+| Users | — | login da equipe, senha, papéis combináveis |
+| Equipment | — | entidade, QR, etiquetas, histórico |
+| Attachments | — | download autenticado |
+| Notifications | — | fila, templates, escuta eventos |
 | Organizations | Users | organizações e contatos |
-| Participants | Organizations, Users | convite e participantes |
-| Tickets | Organizations, Equipment, Attachments, Participants | detalhe, status, atribuição, resposta da equipe |
-| Rma | Tickets, Equipment | emissão, impressão e ciclo de vida |
-| Dashboard | Tickets, Rma, Organizations | painel |
-| Portal | Tickets, Attachments, Equipment, Access | home, abertura, comprovante e acompanhamento |
-| Access | Tickets, Participants, Notifications | confirmação de e-mail, link mágico e sessão do participante |
+| Participants | Organizations, Users | convites e participantes |
+| Tickets | Organizations, Equipment, Attachments, Participants | detalhe, status, atribuição, resposta, mesclagem |
+| Rma | Tickets, Equipment | emissão, PDF, ciclo de vida, financeiro |
+| Dashboard | Tickets, Rma, Organizations | painel e indicadores |
+| Portal | Tickets, Attachments, Equipment, Access | home, abertura, comprovante, acompanhamento |
+| Access | Tickets, Participants, Notifications | confirmação de e-mail, link mágico, sessão do participante |
 
-As telas da equipe de painel, equipamento, notificações e participantes ainda são métodos de `AdminController` (em Tickets). As `routes.php` desses módulos apontam para esses métodos. Separar o arquivo é o próximo corte, sem mudar a URL.
+## Como acrescentar um módulo (passo a passo)
 
-## Como acrescentar um módulo
-
-Não edite o Core.
+Não edite o Core para registrar o módulo — o carregador descobre a pasta.
 
 1. Crie `app/Modules/Hello/` com `module.php` e `routes.php`.
 2. No manifesto, preencha `name`, `version`, `depends`, `routes`, `permissions`, `menu`, `events`, `flag` e `migrations`.
-3. Em `routes.php`, registre a rota no `Router`.
-4. Suba a aplicação. O item aparece no menu e a URL responde.
-5. Para desligar, grave a flag como `0` em `settings`. O item e a rota somem; os outros módulos permanecem.
+3. Em `routes.php`, registre a rota no `Router` com closures que resolvem o controller via `Container`.
+4. Coloque textos em `lang/pt-BR.php` e `lang/en-US.php`. Nada de string fixa em views/controllers.
+5. Se precisar de tabela: migration em `migrations/YYYYMMDDHHMM_descricao.php` com `up()` e `down()` (expand/contract).
+6. Se outro módulo precisar gravar nos seus dados: exponha um Service público; publique eventos de domínio para efeitos colaterais.
+7. Suba a aplicação. O item aparece no menu (se declarado) e a URL responde.
+8. Rode os testes do módulo / a suíte (`php scripts/run_tests.php`).
+9. Atualize `CHANGELOG.md` e regenere `php scripts/docs.php`.
+10. Para desligar sem apagar código: grave a flag como `0` em `settings`.
 
-O teste `tests/test_core_modules.php` faz exatamente isso com um módulo Hello temporário e apaga a pasta ao final. A pasta `app/Modules/Hello` não faz parte do sistema.
+O teste `tests/test_core_modules.php` monta um módulo Hello temporário e remove a pasta ao final. A pasta `app/Modules/Hello` **não** faz parte do sistema.
 
-## O que esta etapa não muda
+### Exemplo mínimo de `module.php`
 
-- Textos visíveis e `data-i18n` das telas (Prompt 5).
-- Formulário final do portal e gerador de QR (Prompts 7 e 8).
-- Conta, senha ou login de cliente externo.
+```php
+<?php
+declare(strict_types=1);
+
+return [
+    'name' => 'Hello',
+    'version' => '1.0.0',
+    'depends' => [],
+    'routes' => __DIR__ . '/routes.php',
+    'permissions' => [
+        'hello.view' => ['admin'],
+    ],
+    'menu' => [
+        [
+            'label_key' => 'nav.hello',
+            'label' => 'Hello',
+            'href' => '/?route=hello',
+            'permission' => 'admin',
+            'order' => 90,
+            'active' => [['exact' => 'hello']],
+        ],
+    ],
+    'events' => [],
+    'flag' => 'module.hello.enabled',
+    'migrations' => __DIR__ . '/migrations',
+];
+```
+
+## O que um módulo não deve fazer
+
+- Criar conta, senha ou login para cliente externo.
+- Acessar tabelas de outro módulo.
+- Colocar segredos, IPs ou e-mails pessoais no código ou na documentação.
+- Remover/renomear coluna na mesma entrega em que o código passa a depender da mudança (use expand/contract).

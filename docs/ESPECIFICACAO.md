@@ -127,12 +127,17 @@ Regras: o editor mostra, **antes do envio**, os destinatários reais. Nota inter
 
 | Tabela | Campos principais |
 |---|---|
-| `participants` (existente) | + `email`, `name`, `status` (`pending`, `active`, `removed`), `verified_at` |
-| `tickets` (existente) | + `verified_at`, `urgency`, `category`, `possible_duplicate_of`, `merged_into_ticket_id`, `close_reason` |
+| `ticket_participants` (existente; não há tabela `participants`) | + `email`, `name`, `status` (`pending`, `active`, `removed`), `verified_at`, `origin_ticket_id` |
+| `tickets` (existente) | + `status_code`, `verified_at`, `urgency`, `category`, `possible_duplicate_of`, `merged_into_ticket_id`, `close_reason`, `equipment_id` |
 | `equipment` | `id`, `serial_number`, `model`, `item_number`, `product_name`, `brand`, `purchase_date`, `purchase_origin`, `organization_id` (nullable), `public_code` (único), `public_code_revoked_at` |
-| `access_tokens` | `id`, `email`, `purpose` (`login`, `verify`, `invite`), `token_hash`, `expires_at`, `used_at`, `ip`, `created_at` |
+| `access_tokens` | `id`, `email`, `purpose` (`login`, `verify`, `invite`, `ticket_access`, …), `token_hash`, `expires_at`, `used_at`, `revoked_at`, `ip`, `created_at` |
 | `email_verifications` | `id`, `ticket_id`, `participant_id`, `token_hash`, `code_hash`, `attempts`, `expires_at`, `used_at` |
-| `rate_limits` | `key`, `count`, `window_start` |
+| `participant_sessions` | `id`, `email`, `session_hash`, `expires_at`, `revoked_at`, `created_at` |
+| `rate_limits` | `rate_key`, `hits`, `window_start`, `window_seconds` |
+| `user_roles` | `user_id`, `role`, `created_at` (papéis combináveis; `users.role` permanece como coluna legada) |
+| `dashboard_views` | visões pessoais de filtros do painel |
+
+Modelo completo gerado: `docs/MODELO_DE_DADOS.md` (`php scripts/docs.php`).
 
 ### 7.3 Segurança do acesso sem conta
 
@@ -287,8 +292,8 @@ Tabela `settings` (chave/valor) controla módulos e funções em teste. Ex.: `mo
 - Entidade própria, com `public_code` para QR; folha de etiquetas em PDF; busca por série **parcial**; linha do tempo de tickets e RMAs (somente equipe).
 
 ### Organizations / Users
-- Organização: tipos `prime` (único, não criável), `distributor`, `end_customer`; edição, desativação (sem apagar), busca e paginação; contatos por organização.
-- Usuários: vários papéis por usuário, com tela rápida para atribuir/remover `finance`; ativar/desativar, redefinir senha, último acesso. Impedir remover o último admin.
+- Organização: tipos `prime` (único no sistema; não se cria uma segunda), `distributor`, `end_customer`; criação/edição, desativação (sem apagar; bloqueada com chamados abertos), busca e paginação; contatos por organização (e-mail principal obrigatório para distribuidor).
+- Usuários: vários papéis por usuário (`user_roles`), com tela rápida para atribuir/remover `finance`; ativar/desativar, redefinir senha, forçar troca de senha, último acesso. Impedir remover o último admin.
 
 ### Notifications
 - Eventos com nomes legíveis e traduzidos nos históricos; templates por evento e idioma.
@@ -312,6 +317,7 @@ Fax; Account Number, endereço, cidade, estado e CEP no formulário público; su
 - Migration com `up()` e `down()` (expand/contract).
 - Testes do módulo passando; checklist de QA da área.
 - `CHANGELOG.md` e `VERSION` atualizados; tag criada.
+- `php scripts/docs.php` regenerado (sem diff indesejado); passo a passo em `docs/RELEASE.md`.
 - Backup feito antes do deploy; `rollback.sh` testado na homologação.
 
 ## 16. Decisões de negócio confirmadas
@@ -322,3 +328,20 @@ Fax; Account Number, endereço, cidade, estado e CEP no formulário público; su
 | Visibilidade | O distribuidor vê as mensagens do cliente final; só existem `internal` e `all`. |
 | Papel `finance` | Atribuído a um responsável conforme a disponibilidade; combinável com outros papéis; `admin` inclui `finance`. |
 | Devolução do RMA | Sempre Boca Raton (FL). Endereço alternativo só por demanda específica, com justificativa e auditoria. |
+
+## 17. Divergências encontradas (código / manifesto × especificação)
+
+Levantamento na geração da documentação (Prompt 15). Não altera regras de negócio aqui — só registra o estado observado.
+
+| Tema | Especificação | Observado nos manifestos / schema |
+|---|---|---|
+| Nome da tabela de participantes | Texto antigo citava `participants` | Tabela real: `ticket_participants` |
+| Colunas de `rate_limits` | `key`, `count`, `window_start` | `rate_key`, `hits`, `window_start`, `window_seconds` |
+| Organizações / notificações (matriz §4) | Só `admin` gerencia organizações e notificações | Manifestos: `organizations.manage` e `notifications.manage` incluem `admin` e `agent`; menus usam permissão `staff` |
+| Rotas `access/*` | Módulo Access | Também declaradas em `Portal/routes.php` (possível sobrescrita conforme ordem de carga) |
+| Defaults em `rma_records` | Dados de pessoas em configuração, não no schema | Snapshot ainda mostra defaults nominais em `processed_by` / `attention_to` (redigidos em `MODELO_DE_DADOS.md`); contrato futuro deve mover para settings |
+| Snapshot vs migrations | Snapshot é consulta | `user_roles` existe na migration Users e entra no modelo gerado mesmo se o snapshot estiver atrasado |
+| Papel `distributor` | Externos sem conta | Ainda existe papel/login de distribuidor no manifesto do Dashboard (legado do portal do distribuidor) |
+| Campo Item Number no detalhe | §12 alerta mapeamento | Continua como ponto de verificação de QA (não revalidado neste prompt) |
+
+Documentos de apoio: `docs/ARQUITETURA.md`, `docs/MODELO_DE_DADOS.md`, `docs/ACESSO_SEM_CONTA.md`, `docs/RELEASE.md`, `docs/MODULOS.md`.
