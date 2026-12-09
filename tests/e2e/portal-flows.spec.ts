@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import fs from 'node:fs';
+import { MODULE, TECHNIQUE, annotate } from './helpers';
 
 test.describe('Portal público', () => {
   test('home e abertura em 3 passos com anexo e colega', async ({ page }) => {
+    annotate(MODULE.portal, TECHNIQUE.e2e);
     await page.goto('/');
     await expect(page.getByRole('link', { name: /abrir chamado|open ticket/i }).first()).toBeVisible();
 
@@ -86,6 +88,7 @@ test.describe('Portal público', () => {
   });
 
   test('acompanhar pede e-mail sem enumerar', async ({ page }) => {
+    annotate(MODULE.portal, TECHNIQUE.rbac);
     await page.goto('/?route=ticket/track');
     const email = page.locator('input[name="email"]').first();
     await email.fill('nobody.exists@example.test');
@@ -95,6 +98,7 @@ test.describe('Portal público', () => {
   });
 
   test('QR abrir no celular', async ({ page }, testInfo) => {
+    annotate(MODULE.qr, TECHNIQUE.e2e);
     test.skip(testInfo.project.name !== 'mobile-390', 'QR mobile project only');
     await page.goto('/abrir?e=not-a-real-code');
     await expect(page.locator('body')).toBeVisible();

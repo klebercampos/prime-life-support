@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { credentials, loginStaff } from './helpers';
+import { MODULE, TECHNIQUE, annotate, credentials, loginStaff } from './helpers';
 
 test.describe('Chamado na equipe', () => {
   test('assumir, responder, nota interna e status', async ({ page }) => {
+    annotate(MODULE.tickets, TECHNIQUE.e2e);
     const creds = credentials() as ReturnType<typeof credentials> & {
       open_ticket_id: number;
       open_protocol: string;
@@ -27,22 +28,32 @@ test.describe('Chamado na equipe', () => {
       }
     }
 
-    const note = page.locator('textarea[name="internal_note"], textarea[name="note"], form[action*="note"] textarea').first();
+    const noteTab = page.locator('label[for="composer-note"]');
+    if (await noteTab.count()) {
+      await noteTab.click();
+    }
+    const note = page.locator('form.composer-note textarea[name="message"], form[action*="/admin/note"] textarea').first();
     if (await note.count()) {
+      await expect(note).toBeVisible();
       await note.fill('Nota interna E2E — não deve gerar e-mail.');
-      const saveNote = page.locator('form').filter({ has: note }).getByRole('button', { name: /salvar|enviar|save/i }).first();
+      const saveNote = page.locator('form.composer-note button[type="submit"]').first();
       if (await saveNote.count()) {
         await saveNote.click();
         await page.waitForLoadState('networkidle');
       }
     }
 
-    const status = page.locator('select[name="status"], select[name="status_code"]').first();
+    const status = page.locator('form[action="/?route=admin/status"] select[name="status"]').first();
     if (await status.count()) {
+      const disclosure = page.locator('details.ticket-disclosure').filter({ has: status });
+      if (await disclosure.count()) {
+        await disclosure.locator('summary').click();
+      }
+      await expect(status).toBeVisible();
       await status.selectOption({ label: /progress|andamento|in_progress/i }).catch(async () => {
         await status.selectOption({ index: 1 });
       });
-      const saveStatus = page.getByRole('button', { name: /salvar|atualizar|update|save/i }).first();
+      const saveStatus = page.locator('form[action="/?route=admin/status"] button[type="submit"]').first();
       if (await saveStatus.count()) {
         await saveStatus.click();
       }
@@ -52,6 +63,7 @@ test.describe('Chamado na equipe', () => {
   });
 
   test('mesclar chamados', async ({ page }) => {
+    annotate(MODULE.tickets, TECHNIQUE.state);
     const creds = credentials() as ReturnType<typeof credentials> & {
       open_ticket_id: number;
       dup_ticket_id: number;
@@ -70,6 +82,7 @@ test.describe('Chamado na equipe', () => {
   });
 
   test('RMA pré-visualização', async ({ page }) => {
+    annotate(MODULE.rma, TECHNIQUE.e2e);
     const creds = credentials() as ReturnType<typeof credentials> & { open_ticket_id: number };
     await loginStaff(page, creds.admin_email, creds.admin_password);
     await page.goto(`/?route=admin/rma/create&ticket_id=${creds.open_ticket_id}`);

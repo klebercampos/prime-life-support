@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { credentials, loginStaff, switchLanguage } from './helpers';
+import { MODULE, TECHNIQUE, annotate, credentials, loginStaff, switchLanguage } from './helpers';
 
 test.describe('Fluxos da equipe', () => {
   test('login, painel, idioma e viewport', async ({ page }, testInfo) => {
+    annotate(MODULE.rbac, TECHNIQUE.e2e);
     const creds = credentials();
     await loginStaff(page, creds.agent_email, creds.agent_password);
     await page.goto('/?route=admin/dashboard');
@@ -22,6 +23,7 @@ test.describe('Fluxos da equipe', () => {
   });
 
   test('finance acessa área autenticada', async ({ page }) => {
+    annotate(MODULE.rbac, TECHNIQUE.rbac);
     const creds = credentials();
     await loginStaff(page, creds.finance_email, creds.finance_password);
     await page.goto('/?route=admin/dashboard');
@@ -30,7 +32,10 @@ test.describe('Fluxos da equipe', () => {
   });
 
   test('painel exige login', async ({ page }) => {
-    await page.goto('/?route=admin/dashboard');
-    await expect(page).toHaveURL(/route=auth\/login/);
+    annotate(MODULE.rbac, TECHNIQUE.rbac);
+    await page.goto('/?route=admin');
+    await expect(page.locator('input[name="email"]')).toBeVisible();
+    await expect(page.locator('input[name="password"]')).toBeVisible();
+    await expect(page).toHaveURL(/route=(auth\/)?login/);
   });
 });

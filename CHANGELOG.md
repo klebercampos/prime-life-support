@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Suíte E2E Playwright ampliada: massa idempotente em `scripts/seed_e2e.php` (organizações, papéis combináveis, QR, chamados, duplicados e RMAs fictícios), specs `tests/e2e/01`–`05`, execução `--headed` com `slowMo` 400 ms, screenshot em falha, vídeo e trace, e relatório `reports/qa-report.html` (cards, rosca e barras). Sem mudança de regra de negócio.
+
 - Documentação gerada e mantida (Prompt 15): `scripts/docs.php` regenera `docs/ARQUITETURA.md` (manifestos) e `docs/MODELO_DE_DADOS.md` (schema/migrations); `docs/RELEASE.md` (checklist com `docs.php`, testes, tag, deploy, `/health`, rollback); `docs/ACESSO_SEM_CONTA.md` (fluxos para a equipe); `docs/MODULOS.md` atualizado como guia para módulo novo; `docs/ESPECIFICACAO.md` alinhada (§7.2, §15) com seção 17 de divergências; placeholders no lugar de senhas/IP/e-mails pessoais em docs de histórico.
 
 - Suíte de testes e QA (Prompt 14): PHPUnit (unitário + integração em MySQL `prime_support_test` com migrations), Playwright E2E (1280px / 390px) com axe, `docs/TESTES.md`, checklist manual `docs/QA_CHECKLIST.md`, fixtures fictícias (`@example.test`), runner `php scripts/run_tests.php` e pipeline GitHub Actions (`.github/workflows/tests.yml`) que falha o PR se a suíte falhar. Sem migration de schema.
@@ -58,6 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Relatório executivo de QA (`reports/qa-report.html`): card e fatia **Pulados (Skipped)**. A taxa de sucesso é aprovados / (aprovados + falhos); aprovados + falhos + pulados fecham com o total.
+- Seed E2E grava código e link mágico com `TokenFactory::hash()` e a validade real de `email_verifications` e `access_tokens`. O chamado de assumir nasce `open` e sem responsável. Os testes de verificação, assumir, login do painel e status acompanham a tela real. `maxFailures: 0` deixa a suíte Playwright seguir até o fim.
 - Homologação de e-mail: um item na fila por destinatário real, entregue à lista de teste em um único envio; `requeue`/`manualResend` zera `attempts`.
 - O smoke do detalhe aceita a aba Atividade (`tickets.tab.activity`) no lugar da seção antiga de histórico.
 - A nota interna deixa de enfileirar e-mail para a equipe. A resposta pública não tem seletor de visibilidade: vai para todos os participantes, e a tela lista os destinatários antes do envio.
